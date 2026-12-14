@@ -128,6 +128,40 @@
     return Object.assign(new Error(message), { userMessage: message });
   }
 
+  // ---------- availability buttons: one per direction (PHX-EDI, EDI-PHX…) ----------
+  // Each copies a Sabre availability entry for that direction's flights, e.g.
+  // 124DECPHXEDI943APHL-278¥AA¥AA, so you can search them with live availability.
+
+  async function copyAvailability(index, getItinerary, button) {
+    if (button) button.disabled = true;
+    try {
+      const ways = G.journeys(await getItinerary());
+      const flights = ways[index];
+      if (!flights) throw userError('This itinerary changed. Try again.');
+      await writeClipboard(G.formatAvailability(flights));
+      toast(`Copied availability ${G.journeyLabel(flights)}`);
+      return true;
+    } catch (error) {
+      toast(error && error.userMessage ? error.userMessage : 'Couldn’t copy this itinerary. Refresh the page and try again.', true);
+      return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  // One button per direction at the end of `box`, replacing the old ones when the directions change.
+  function setDirectionButtons(box, labels, getItinerary) {
+    const key = labels.join(',');
+    if (box.getAttribute('data-flx-gds-ways') === key) return;
+    box.setAttribute('data-flx-gds-ways', key);
+    for (const old of box.querySelectorAll('[data-flx-gds-kind="avail"]')) old.remove();
+    labels.forEach((label, index) => {
+      const button = makeButton(label, 'avail', (_kind, clicked) => copyAvailability(index, getItinerary, clicked));
+      button.setAttribute('aria-label', `Copy Sabre availability for ${label}`);
+      box.append(button);
+    });
+  }
+
   // ---------- ITA Matrix ----------
 
   function findMatrixJsonButton() {
@@ -146,6 +180,24 @@
     return G.fromMatrix(msg.text);
   }
 
+  // "Phoenix (PHX) → Edinburgh (EDI) on Thu, Dec 24": one heading per direction.
+  const MATRIX_WAY = /\(([A-Z]{3})\)\s*(?:→|->|to)\s*[^()\n]{0,60}?\(([A-Z]{3})\)\s+on\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/g;
+  let matrixLearned = { path: null, labels: [] }; // directions read from the itinerary data itself
+  function matrixWayLabels() {
+    if (matrixLearned.path === location.pathname + location.search && matrixLearned.labels.length) return matrixLearned.labels;
+    const labels = [];
+    for (const m of String(document.body.innerText || '').matchAll(MATRIX_WAY)) {
+      const label = `${m[1]}-${m[2]}`;
+      if (!labels.includes(label)) labels.push(label);
+    }
+    return labels;
+  }
+  async function matrixItineraryLearning() {
+    const itinerary = await matrixItinerary();
+    matrixLearned = { path: location.pathname + location.search, labels: G.journeys(itinerary).map(G.journeyLabel) };
+    return itinerary;
+  }
+
   function floatingPanel(getItinerary) {
     let panel = document.getElementById('flx-gds-panel');
     if (panel) return panel;
@@ -157,14 +209,18 @@
     return panel;
   }
 
-  function syncPanel(show, getItinerary) {
+  function syncPanel(show, getItinerary, wayLabels) {
     const panel = document.getElementById('flx-gds-panel');
-    if (show && document.body) floatingPanel(getItinerary).style.display = '';
-    else if (panel) panel.style.display = 'none';
+    if (show && document.body) {
+      const box = floatingPanel(getItinerary);
+      box.style.display = '';
+      const labels = wayLabels ? wayLabels() : [];
+      if (labels.length) setDirectionButtons(box, labels, getItinerary);
+    } else if (panel) panel.style.display = 'none';
   }
 
   function syncMatrix() {
-    syncPanel(/^\/itinerary/.test(location.pathname), matrixItinerary);
+    syncPanel(/^\/itinerary/.test(location.pathname), matrixItineraryLearning, matrixWayLabels);
   }
 
   // ---------- Kayak ----------
@@ -210,6 +266,18 @@
       const card = row.closest('[role="group"]') || row.closest('.nrc6-wrapper');
       const id = card && kayakResultId(card);
       if (id && id !== row.getAttribute('data-flx-gds-row')) row.setAttribute('data-flx-gds-row', id);
+      // Direction buttons for this result (once per result id).
+      const current = row.getAttribute('data-flx-gds-row');
+      if (row.getAttribute('data-flx-gds-ways-for') === current || row.hasAttribute('data-flx-gds-ways-pending')) continue;
+      row.setAttribute('data-flx-gds-ways-pending', '');
+      kayakItinerary(current)
+        .then((itinerary) => {
+          if (row.getAttribute('data-flx-gds-row') !== current) return;
+          setDirectionButtons(row, G.journeys(itinerary).map(G.journeyLabel), () => kayakItinerary(row.getAttribute('data-flx-gds-row')));
+          row.setAttribute('data-flx-gds-ways-for', current);
+        })
+        .catch(() => null) // not loaded yet: tried again on the next pass
+        .finally(() => row.removeAttribute('data-flx-gds-ways-pending'));
     }
   }
 
@@ -319,8 +387,23 @@
     }
   }
 
+  let googleWays = { href: null, labels: [], retryAt: 0 };
+  function googleWayLabels() {
+    if (googleWays.href !== location.href) googleWays = { href: location.href, labels: [], retryAt: 0 };
+    if (!googleWays.labels.length && Date.now() >= googleWays.retryAt) {
+      const href = location.href;
+      googleWays.retryAt = Date.now() + 5000;
+      googleItinerary()
+        .then((itinerary) => {
+          if (googleWays.href === href) googleWays.labels = G.journeys(itinerary).map(G.journeyLabel);
+        })
+        .catch(() => null);
+    }
+    return googleWays.labels;
+  }
+
   function syncGoogle() {
-    syncPanel(/^\/travel\/flights\/booking/.test(location.pathname), googleItinerary);
+    syncPanel(/^\/travel\/flights\/booking/.test(location.pathname), googleItinerary, googleWayLabels);
     if (/^\/travel\/flights/.test(location.pathname)) markGooglePassengers();
   }
 

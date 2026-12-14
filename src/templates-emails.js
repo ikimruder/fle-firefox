@@ -282,6 +282,7 @@
 
   function showSaved(t, saved) {
     t.saved = saved;
+    if (t.updateSummary) t.updateSummary();
     if (t.saveButton) {
       t.saveButton.textContent = saved ? 'Saved ✓' : 'Save';
       t.saveButton.disabled = saved;
@@ -364,7 +365,7 @@
     const sumState = element('span', { className: 'sum-state' });
     const closed = element('button', { type: 'button', className: 'eclosed' }, [
       element('span', { className: 'sum' }, [sumName, sumSubject]),
-      sumState,
+      element('span', { className: 'sum-side' }, [sumState, element('span', { className: 'sum-hint', textContent: 'Click to edit' })]),
       icon('drop'),
     ]);
     closed.setAttribute('aria-expanded', 'false');
@@ -375,15 +376,16 @@
       setSubject(subjectBits, t.subject);
       if (t.subject.trim()) sumSubject.append(...subjectBits.childNodes);
       else sumSubject.append('(none yet)');
-      sumState.textContent = t.saved === false ? 'Not saved yet · click to edit' : 'Saved ✓ · click to edit';
+      sumState.textContent = t.saved === false ? 'Not saved yet' : 'Saved ✓';
       sumState.classList.toggle('unsaved', t.saved === false);
     };
+    t.updateSummary = updateSummary;
 
     // Open: name, subject, toolbar, message, blanks; preview on the right
     const nameInput = element('input', { type: 'text', className: 'tpl-name', value: t.name, placeholder: 'Template name, e.g. Business class intro', maxLength: 60 });
     nameInput.setAttribute('aria-label', 'Template name');
-    const collapse = element('button', { type: 'button', className: 'collapse', title: 'Close (it stays saved)' }, [icon('up')]);
-    collapse.setAttribute('aria-label', 'Close this template');
+    const collapse = element('button', { type: 'button', className: 'collapse', title: 'Minimize (it stays saved)' }, [icon('up')]);
+    collapse.setAttribute('aria-label', 'Minimize this template');
 
     const subject = element('div', { className: 'subject' });
     subject.contentEditable = 'true';
@@ -820,6 +822,7 @@
         nameInput.focus();
       }
     };
+    card.setOpen = setOpen;
     closed.addEventListener('click', () => setOpen(true, true));
     collapse.addEventListener('click', () => {
       if (pending.has(t.id)) saveNow(t);
@@ -974,10 +977,26 @@
       await addTemplate({}, false);
       templates[0].open = true;
     } else {
-      templates = saved.items.map((item, i) => Object.assign(item, { open: i === 0, saved: true }));
+      templates = saved.items.map((item) => Object.assign(item, { open: !E.hasContent(item), saved: true })); // saved ones start minimized
     }
     render();
   }
+
+  // Minimizes every open email template with a subject or message (saving it first), except `keep`.
+  function minimizeEmails(keep) {
+    let changed = false;
+    for (const t of templates) {
+      if (!t.open || !E.hasContent(t)) continue;
+      const card = list.querySelector(`[data-id="${t.id}"]`);
+      if (card && card === keep) continue;
+      if (pending.has(t.id)) saveNow(t);
+      if (card && card.setOpen) card.setOpen(false);
+      else t.open = false;
+      changed = true;
+    }
+    return changed;
+  }
+  watchMoveOn(list, minimizeEmails); // templates.js
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'session') return;

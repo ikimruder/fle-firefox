@@ -10,7 +10,7 @@ const MAX_TEMPLATES = 50;
 const list = document.getElementById('list');
 const myNameInput = document.getElementById('myName');
 const status = document.getElementById('status');
-let templates = []; // [{ id, name, body }]
+let templates = []; // [{ id, name, body, open, saved }]
 let previewLead = null; // the lead this page was opened from, if any ({ values, label, leadId })
 let statusTimer = null;
 
@@ -34,6 +34,8 @@ function saveOrder() {
 
 const pending = new Map();
 function showSaved(template, saved) {
+  template.saved = saved;
+  if (template.updateSummary) template.updateSummary();
   const button = template.saveButton;
   if (!button) return;
   button.textContent = saved ? 'Saved ✓' : 'Save';
@@ -74,6 +76,46 @@ function element(tag, props, children) {
   return node;
 }
 
+const ICONS = { drop: 'M7 10l5 5 5-5z', up: 'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z' };
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+// Saved templates sit minimized and dimmed; click one to open it. Moving on from an open one (clicking
+// or tabbing to anything outside it: another template, "New template", your name, the tabs…) saves it
+// and minimizes it, so it's clear it's done. Clicking empty space leaves it open. The card you clicked
+// stays where it was on screen. Used by both tabs (templates-emails.js too).
+function watchMoveOn(listElement, minimizeOthers) {
+  const INTERACTIVE = 'button, input, textarea, select, a[href], [contenteditable="true"], [role="tab"]';
+  let pointerDown = false;
+  const handle = (target) => {
+    if (!(target instanceof Element) || !target.closest(INTERACTIVE)) return;
+    const card = target.closest('.ecard');
+    const keep = card && listElement.contains(card) ? card : null;
+    const before = keep ? keep.getBoundingClientRect().top : 0;
+    if (!minimizeOthers(keep)) return;
+    if (keep && keep.isConnected) {
+      const shift = keep.getBoundingClientRect().top - before;
+      if (shift) window.scrollBy(0, shift);
+    }
+  };
+  document.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  document.addEventListener('pointerup', () => setTimeout(() => { pointerDown = false; }, 0), true);
+  document.addEventListener('click', (event) => {
+    pointerDown = false;
+    handle(event.target);
+  }, true);
+  document.addEventListener('focusin', (event) => {
+    if (!pointerDown) handle(event.target); // a click is handled on click, after the mouse is up
+  }, true);
+}
+
 function insertAtCursor(area, text) {
   area.focus();
   const start = area.selectionStart;
@@ -83,8 +125,29 @@ function insertAtCursor(area, text) {
 }
 
 function renderCard(template, index) {
+  // Minimized: one dimmed row (name, first line, Saved ✓); click to open.
+  const sumName = element('span', { className: 'sum-name' });
+  const sumLine = element('span', { className: 'sum-subject' });
+  const sumState = element('span', { className: 'sum-state' });
+  const closed = element('button', { type: 'button', className: 'eclosed' }, [
+    element('span', { className: 'sum' }, [sumName, sumLine]),
+    element('span', { className: 'sum-side' }, [sumState, element('span', { className: 'sum-hint', textContent: 'Click to edit' })]),
+    icon('drop'),
+  ]);
+  closed.setAttribute('aria-expanded', 'false');
+  const updateSummary = () => {
+    sumName.textContent = template.name.trim() || 'Untitled template';
+    const firstLine = template.body.split('\n').map((line) => line.trim()).find(Boolean);
+    sumLine.textContent = firstLine || '(no text yet)';
+    sumState.textContent = template.saved === false ? 'Not saved yet' : 'Saved ✓';
+    sumState.classList.toggle('unsaved', template.saved === false);
+  };
+  template.updateSummary = updateSummary;
+
   const nameInput = element('input', { type: 'text', className: 'tpl-name', value: template.name, placeholder: 'Template name, e.g. New lead', maxLength: 60 });
   nameInput.setAttribute('aria-label', 'Template name');
+  const collapse = element('button', { type: 'button', className: 'collapse', title: 'Minimize (it stays saved)' }, [icon('up')]);
+  collapse.setAttribute('aria-label', 'Minimize this template');
   const area = element('textarea', { value: template.body, placeholder: 'Write your text here. Use the buttons above to add blanks like {first name}.' });
   area.setAttribute('aria-label', 'Template text');
   const previewText = element('div', { className: 'text' });
@@ -133,18 +196,47 @@ function renderCard(template, index) {
   down.addEventListener('click', () => move(index, 1));
   remove.addEventListener('click', () => removeTemplate(template));
 
-  const card = element('section', { className: 'card' }, [
-    nameInput,
+  const open = element('div', { className: 'eopen' }, [
+    element('div', { className: 'ehead' }, [nameInput, collapse]),
     chips,
     area,
     element('div', { className: 'preview' }, [element('span', { className: 'label', textContent: 'Preview' }), previewText]),
     warn,
     element('div', { className: 'foot' }, [count, element('div', { className: 'actions' }, [up, down, save, remove])]),
   ]);
+  const card = element('section', { className: `card ecard tcard${template.open ? ' open' : ''}` }, [closed, open]);
   card.dataset.id = template.id;
+  card.setOpen = (value, focus) => {
+    template.open = value;
+    card.classList.toggle('open', value);
+    closed.setAttribute('aria-expanded', String(value));
+    updateSummary();
+    if (focus) (value ? area : closed).focus();
+  };
+  closed.addEventListener('click', () => card.setOpen(true, true));
+  collapse.addEventListener('click', () => {
+    if (pending.has(template.id)) saveTemplateNow(template);
+    card.setOpen(false, true);
+  });
   card.refresh = refresh;
+  updateSummary();
   refresh();
   return card;
+}
+
+// Minimizes every open template that has text (saving it first), except the one in `keep`.
+function minimizeTexts(keep) {
+  let changed = false;
+  for (const template of templates) {
+    if (!template.open || !template.body.trim()) continue;
+    const card = list.querySelector(`[data-id="${template.id}"]`);
+    if (card && card === keep) continue;
+    if (pending.has(template.id)) saveTemplateNow(template);
+    if (card) card.setOpen(false);
+    else template.open = false;
+    changed = true;
+  }
+  return changed;
 }
 
 function render(focusId) {
@@ -157,6 +249,7 @@ function render(focusId) {
   if (focusId) {
     const card = list.querySelector(`[data-id="${focusId}"]`);
     if (card) {
+      if (!card.classList.contains('open')) card.setOpen(true);
       card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       card.querySelector('.tpl-name').focus({ preventScroll: true });
     }
@@ -166,7 +259,8 @@ function render(focusId) {
 // New templates go at the top (position 0), above the ones already saved.
 async function addTemplate(name, body, focus, position = 0) {
   if (templates.length >= MAX_TEMPLATES) return null;
-  const template = { id: T.newId(), name: name || '', body: body || '' };
+  // New ones open; imported ones (with text) come in minimized.
+  const template = { id: T.newId(), name: name || '', body: body || '', open: Boolean(focus) || !String(body || '').trim(), saved: true };
   templates.splice(Math.min(position, templates.length), 0, template);
   await store({ [S.itemPrefix + template.id]: { name: template.name, body: template.body } });
   await saveOrder();
@@ -265,7 +359,8 @@ async function load() {
   } else {
     templates = order
       .filter((id) => all[S.itemPrefix + id])
-      .map((id) => ({ id, name: all[S.itemPrefix + id].name || '', body: all[S.itemPrefix + id].body || '' }));
+      .map((id) => ({ id, name: all[S.itemPrefix + id].name || '', body: all[S.itemPrefix + id].body || '' }))
+      .map((template) => Object.assign(template, { open: !template.body.trim(), saved: true })); // saved ones start minimized
   }
   render();
 }
@@ -285,6 +380,7 @@ myNameInput.addEventListener('input', () => {
   nameTimer = setTimeout(() => store({ [S.myName]: myNameInput.value.trim() }), SAVE_DELAY_MS);
 });
 document.getElementById('add').addEventListener('click', () => addTemplate('', '', true));
+watchMoveOn(list, minimizeTexts);
 document.getElementById('export').addEventListener('click', exportTemplates);
 const importFile = document.getElementById('importFile');
 document.getElementById('import').addEventListener('click', () => importFile.click());

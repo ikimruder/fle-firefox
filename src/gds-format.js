@@ -273,6 +273,59 @@
     return lines.join('\n');
   }
 
+  // ---------- availability (Sabre "1" entry, one per direction) ----------
+  // Like GDS FareSnap: 1 + date + from + to; with connections, the first departure time and each
+  // connection with its layover in minutes; then ¥ + the marketing airline of every flight.
+  //   PHX-PHL-EDI on 24 Dec, 9:43a, 4h38 in PHL, both AA  ->  124DECPHXEDI943APHL-278¥AA¥AA
+
+  function clockMinutes(iso) {
+    const date = parseDate(iso);
+    const time = parseTime(iso);
+    return date && time ? dayNumber(date) * 1440 + time.h * 60 + time.min : null;
+  }
+
+  // The itinerary's directions (out, back, or each multi-city leg), as lists of flights.
+  function journeys(itinerary) {
+    const segments = (itinerary && itinerary.segments) || [];
+    const known = segments.length && segments.every((seg) => Number.isInteger(seg.journey));
+    const groups = [];
+    segments.forEach((seg, index) => {
+      const prev = segments[index - 1];
+      let starts = !prev;
+      if (prev && known) starts = seg.journey !== prev.journey;
+      else if (prev) {
+        const wait = clockMinutes(seg.departure) - clockMinutes(prev.arrival);
+        starts = seg.origin !== prev.dest || !(wait >= 0 && wait < 24 * 60);
+      }
+      if (starts) groups.push([]);
+      groups[groups.length - 1].push(seg);
+    });
+    return groups;
+  }
+
+  function formatAvailability(flights) {
+    if (!flights || !flights.length) throw new Error('No flights for availability');
+    const first = flights[0];
+    const last = flights[flights.length - 1];
+    let entry = `1${sabreDate(parseDate(first.departure))}${first.origin}${last.dest}`;
+    const stops = [];
+    for (let i = 1; i < flights.length; i += 1) {
+      const airport = flights[i].origin;
+      if (!airport || airport === first.origin || airport === last.dest || stops.some((s) => s.airport === airport)) continue;
+      const wait = clockMinutes(flights[i].departure) - clockMinutes(flights[i - 1].arrival);
+      stops.push({ airport, wait: Number.isFinite(wait) && wait >= 0 ? wait : null });
+    }
+    if (stops.length) {
+      entry += sabreTime(parseTime(first.departure));
+      entry += stops.map((s) => (s.wait === null ? s.airport : `${s.airport}-${s.wait}`)).join('/');
+    }
+    return entry + flights.map((seg) => `¥${seg.carrier}`).join('');
+  }
+
+  function journeyLabel(flights) {
+    return `${flights[0].origin}-${flights[flights.length - 1].dest}`;
+  }
+
   // ---------- ITA Matrix "Copy itinerary as JSON" -> itinerary ----------
 
   function fromMatrix(json) {
@@ -288,7 +341,7 @@
     if (!seats) seats = Number(data.passengerCount) || 1;
 
     const segments = [];
-    for (const slice of itinerary.slices) {
+    itinerary.slices.forEach((slice, journey) => {
       for (const seg of slice.segments || []) {
         const legs = seg.legs || [];
         const firstLeg = legs[0] || {};
@@ -299,6 +352,7 @@
         }
         const disclosure = seg.ext && seg.ext.operationalDisclosure;
         segments.push({
+          journey, // which way: 0 = out, 1 = back (or the multi-city leg)
           carrier: seg.carrier && seg.carrier.code,
           flight: String(seg.flight && seg.flight.number),
           bookingClass: booking.bookingCode || null,
@@ -314,7 +368,7 @@
           mealCode: mealCodes(meals),
         });
       }
-    }
+    });
     if (!segments.length) throw new Error('No flights in Matrix data');
     return { seats, segments };
   }
@@ -329,7 +383,9 @@
 
   function fromKayak(data) {
     const segments = [];
+    let journey = -1;
     for (const leg of data.result.legs || []) {
+      journey += 1;
       for (const ref of leg.segments || []) {
         const seg = data.segments[ref.id];
         if (!seg) throw new Error('Missing Kayak flight data');
@@ -340,6 +396,7 @@
         );
         const food = (data.result.food && data.result.food[ref.id]) || '';
         segments.push({
+          journey,
           carrier: seg.airline,
           flight: String(seg.flightNumber),
           bookingClass: null,
@@ -422,12 +479,14 @@
   function decodeGoogleTfs(tfs) {
     const top = readProto(base64UrlBytes(tfs));
     const segments = [];
+    let journey = -1;
     for (const leg of top.filter((f) => f.field === 3 && f.bytes)) {
+      journey += 1;
       for (const seg of readProto(leg.bytes).filter((f) => f.field === 4 && f.bytes)) {
         const parts = {};
         for (const f of readProto(seg.bytes)) if (f.bytes) parts[f.field] = utf8(f.bytes);
         if (parts[5] && parts[6]) {
-          segments.push({ origin: parts[1], date: parts[2], dest: parts[3], carrier: parts[5], flight: parts[6] });
+          segments.push({ journey, origin: parts[1], date: parts[2], dest: parts[3], carrier: parts[5], flight: parts[6] });
         }
       }
     }
@@ -492,6 +551,7 @@
       }
       const operator = d.operator ? cleanOperator(d.operator) : null;
       return {
+        journey: seg.journey,
         carrier: seg.carrier,
         flight: String(seg.flight),
         bookingClass: null,
@@ -612,6 +672,9 @@
     sabreTime,
     formatStarI,
     formatVI,
+    journeys,
+    formatAvailability,
+    journeyLabel,
     fromMatrix,
     fromKayak,
     kayakSeatsFromUrl,

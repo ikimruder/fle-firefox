@@ -141,6 +141,30 @@ async function gmailSend(token, raw) {
 // ---------- the CRM (runs inside a CRM tab, in the page itself) ----------
 // Self-contained: these run in the CRM page with its own sign-in.
 async function crmLeadDetails(numbers) {
+  // Every phone number on the client (main one first): any field named like phone / mobile / cell,
+  // also inside lists such as additional phones. Runs in the CRM tab, so it's self-contained.
+  function phonesOf(client) {
+    const found = [];
+    const add = (value) => {
+      const text = String(value || '').trim();
+      if (/\d{7,}/.test(text.replace(/\D/g, '')) && !found.includes(text)) found.push(text);
+    };
+    const walk = (value, keyed, depth) => {
+      if (depth > 4 || value == null) return;
+      if (typeof value === 'string' || typeof value === 'number') {
+        if (keyed) add(value);
+      } else if (Array.isArray(value)) {
+        for (const item of value) walk(item, keyed, depth + 1);
+      } else if (typeof value === 'object') {
+        for (const [key, inner] of Object.entries(value)) {
+          if (/(^|_)id$|code|type|verified|_at$|date|ext/i.test(key)) continue; // not numbers to text
+          walk(inner, keyed || /phone|mobile|cell|^tel/i.test(key), depth + 1);
+        }
+      }
+    };
+    walk(client, false, 0);
+    return found;
+  }
   const app = document.getElementById('app');
   const pinia = app && app.__vue_app__ && app.__vue_app__.config.globalProperties.$pinia;
   const store = pinia && pinia._s && pinia._s.get('leads');
@@ -162,6 +186,7 @@ async function crmLeadDetails(numbers) {
         name: [client.name, client.surname].filter(Boolean).join(' '),
         email: client.email || '',
         emails: (client.additional_emails || []).map((item) => item && item.email).filter(Boolean),
+        phones: phonesOf(client),
         legs: details.map((leg) => ({ from: leg.airport_from_code, to: leg.airport_to_code, date: String(leg.date || '').slice(0, 10) })),
         passengers: { adults: Number(first.adults) || 0, children: Number(first.children) || 0, infants: Number(first.infants) || 0 },
         cabinClass: Number(first.cabin_class) || 0,
@@ -410,7 +435,8 @@ async function openBlastPage(nearTab) {
 }
 
 const fromBlastPage = (sender) =>
-  sender && sender.id === chrome.runtime.id && typeof sender.url === 'string' && sender.url.startsWith(chrome.runtime.getURL(BLAST_PAGE));
+  sender && sender.id === chrome.runtime.id && typeof sender.url === 'string' &&
+  (sender.url.startsWith(chrome.runtime.getURL(BLAST_PAGE)) || sender.url.startsWith(chrome.runtime.getURL('blast-texts.html')));
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const type = message && message.type;
@@ -451,6 +477,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return reply(gmailSignIn(true).then(({ email }) => ({ email })));
     case 'flx-gmail-disconnect':
       return reply(gmailDisconnect().then(() => ({})));
+    case 'flx-blast-text-note': {
+      // Text blasts: after you send one in RingCentral, a comment on the lead in the CRM.
+      const leadId = Number(message.leadId);
+      const note = String(message.note || '').slice(0, 300);
+      if (!leadId || !note) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      return reply(
+        chrome.storage.session
+          .get(BLAST_SOURCE_KEY)
+          .then((stored) => inCrm(stored[BLAST_SOURCE_KEY], crmAddComment, [leadId, note]))
+          .then((result) => ({ commented: result === true })),
+      );
+    }
     case 'flx-blast-details': {
       const numbers = Array.isArray(message.numbers) ? message.numbers.map(String).filter((n) => /^\d{3,12}$/.test(n)).slice(0, 25) : [];
       return reply(

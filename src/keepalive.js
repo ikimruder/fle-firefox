@@ -1,21 +1,14 @@
-// Keeps FLE working in tabs that sit open for a long time.
-//
-// 1. If this page's copy of the extension has gone stale (the extension was
-//    updated, reloaded or re-enabled while the tab was open), the page
-//    refreshes itself the next time you switch to it. If you're looking at it,
-//    or you've typed something in it, a small bar offers a Refresh instead.
-// 2. CRM pages that sat in the background for 30 minutes or more refresh when
-//    you come back to them (fresh data, and the extension's buttons are back).
-//    Never while you have unsaved text on the page.
+// If FLE is updated, reloaded or re-enabled while this tab is open, the page's copy of FLE
+// stops working. When that happens a small bar offers a Refresh (you click it; the page never
+// reloads by itself). Also marks the CRM text boxes you type in (lead-drop.js reads that).
 (() => {
   'use strict';
   if (window.__flxKeepalive) return;
   window.__flxKeepalive = true;
 
   const IS_CRM = location.hostname === 'crm.flyluxury.com';
-  const STALE_AFTER_MS = 30 * 60 * 1000;
   const CHECK_EVERY_MS = 15000;
-  let hiddenSince = document.visibilityState === 'hidden' ? Date.now() : null;
+  const UPDATED = 'FLE was updated. Refresh this page to turn it back on.';
 
   function extensionAlive() {
     try {
@@ -25,26 +18,13 @@
     }
   }
 
-  // Marks the CRM text boxes you type in, so "Sleep tabs" (background.js) never puts a tab with
-  // unsaved text to sleep. It's an attribute on the box, so it still counts after FLE is updated.
+  // Marks the CRM text boxes you type in (lead-drop.js uses it to warn before you lose unsaved text).
+  // It's an attribute on the box, so it still counts after FLE is updated.
   if (IS_CRM) {
     document.addEventListener('input', (event) => {
       const field = event.target;
       if (event.isTrusted && field && field.setAttribute) field.setAttribute('data-flx-typed', '');
     }, true);
-  }
-
-  // Unsaved text: a visible text box or editable area with something in it.
-  function hasTyping() {
-    const fields = document.querySelectorAll(
-      'textarea, input[type="text"], input[type="search"], input[type="email"], input:not([type]), [contenteditable="true"], [contenteditable=""]',
-    );
-    for (const field of fields) {
-      if (!field.getClientRects().length) continue;
-      const value = field.value != null ? field.value : field.textContent;
-      if (String(value || '').trim()) return true;
-    }
-    return false;
   }
 
   function showBar(message) {
@@ -69,26 +49,15 @@
     (document.body || document.documentElement).appendChild(box);
   }
 
-  function onVisible() {
-    const awayFor = hiddenSince ? Date.now() - hiddenSince : 0;
-    hiddenSince = null;
-    if (!extensionAlive()) {
-      if (hasTyping()) showBar('FLE was updated. Refresh this page to turn it back on.');
-      else location.reload();
-      return;
-    }
-    if (IS_CRM && awayFor >= STALE_AFTER_MS && !hasTyping()) location.reload();
-  }
-
+  // Coming back to the tab: if FLE went stale meanwhile, offer a Refresh.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') hiddenSince = Date.now();
-    else onVisible();
+    if (document.visibilityState === 'visible' && !extensionAlive()) showBar(UPDATED);
   });
 
-  // While you're on the page: if the extension goes stale, just offer a Refresh.
+  // While you're on the page: if FLE goes stale, offer a Refresh.
   const timer = setInterval(() => {
     if (document.visibilityState !== 'visible' || extensionAlive()) return;
     clearInterval(timer);
-    showBar('FLE was updated. Refresh this page to turn it back on.');
+    showBar(UPDATED);
   }, CHECK_EVERY_MS);
 })();

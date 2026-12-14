@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FLE",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Speeds up FlyLuxury CRM work: one-click flight searches, Sabre *I/VI* copying, Gmail and RingCentral contact, and quick lead tools.",
   "permissions": [
     "scripting",
@@ -50,6 +50,8 @@
         "email-templates-core.js",
         "email-templates.js",
         "contact-links.js",
+        "tab-title.js",
+        "flightconnections.js",
         "crm-extras.js",
         "blast-core.js",
         "blast-list.js",

@@ -3,15 +3,22 @@
 .card.ecard { padding: 0; }
 .ecard:not(.open) .eopen, .ecard.open .eclosed { display: none; }
 
-/* Collapsed: one clickable summary row */
-.eclosed { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; cursor: pointer; border-radius: 12px; }
-.eclosed:hover { background: var(--preview); }
+/* Minimized (saved): a dimmed one-line row, so it's clear it's done; click to open.
+   Used by both tabs (Texts cards are .ecard.tcard). */
+.ecard:not(.open) { background: var(--preview); border-color: transparent; margin-bottom: 8px; transition: background .15s, border-color .15s; }
+.ecard:not(.open):hover, .ecard:not(.open):focus-within { background: var(--card); border-color: var(--line); }
+.eclosed { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 18px; cursor: pointer; border-radius: 12px; }
+.eclosed .sum, .eclosed svg { opacity: .55; transition: opacity .15s; }
+.eclosed:hover .sum, .eclosed:hover svg, .eclosed:focus-visible .sum, .eclosed:focus-visible svg { opacity: 1; }
 .eclosed:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .eclosed .sum { flex: 1; min-width: 0; }
 .eclosed .sum-name { display: block; font-weight: 600; }
 .eclosed .sum-subject { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.eclosed .sum-state { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+.eclosed .sum-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex: none; }
+.eclosed .sum-state { color: var(--accent); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 .eclosed .sum-state.unsaved { color: var(--warn); }
+.eclosed .sum-hint { color: var(--faint); font-size: 12px; white-space: nowrap; visibility: hidden; }
+.eclosed:hover .sum-hint, .eclosed:focus-visible .sum-hint { visibility: visible; }
 .eclosed svg { width: 22px; height: 22px; fill: var(--muted); flex: none; }
 .collapse svg { width: 20px; height: 20px; fill: currentColor; }
 

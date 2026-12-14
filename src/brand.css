@@ -109,6 +109,26 @@
   color: #fff !important;
 }
 
+/* No request details (buttons disabled): keep each site's colour, dimmed like the CRM's own Kayak. */
+:root:not([data-flx-plain-buttons]) [data-matrix-lead-button="v1"]:disabled {
+  border-color: var(--flx-matrix) !important;
+  background: var(--flx-matrix) !important;
+  color: #fff !important;
+  opacity: .65 !important;
+}
+:root:not([data-flx-plain-buttons]) .flx-lead-button[data-flx-lead-button="google"]:disabled {
+  border-color: var(--flx-google) !important;
+  background: var(--flx-google) !important;
+  color: #fff !important;
+  opacity: .65 !important;
+}
+:root:not([data-flx-plain-buttons]) .flx-lead-button[data-flx-lead-button="basis"]:disabled {
+  border-color: var(--flx-basis) !important;
+  background: var(--flx-basis) !important;
+  color: #fff !important;
+  opacity: .65 !important;
+}
+
 /* Basis Req. (Comments header) */
 :root:not([data-flx-plain-buttons]) [data-flx-basis-req="v1"] > a {
   border-color: var(--flx-basis-req) !important;
@@ -123,3 +143,21 @@
 :root:not([data-flx-plain-buttons]) [data-flx-basis-req="v1"] > a:hover {
   filter: brightness(0.9);
 }
+
+/* FlightConnections (flightconnections.js): an icon at the end of the passengers line in Request
+   Details. FlightConnections blue; "Colored buttons" off → the CRM's green. */
+.flx-fc-button {
+  float: right; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin: -2px 0 0 8px; padding: 0; border-radius: 6px;
+  color: #1a9af0 !important; text-decoration: none !important; cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.flx-fc-button svg { width: 20px; height: 20px; display: block; }
+/* Just the globe: the logo's mark, without the FlightConnections name beside it. */
+.flx-fc-button img { height: 20px; width: 22px; object-fit: cover; object-position: left center; display: block; }
+:root[data-flx-plain-buttons] .flx-fc-button img { filter: grayscale(1) sepia(1) hue-rotate(95deg) saturate(2.4) brightness(.62); }
+.flx-fc-button:hover { background: rgba(26, 154, 240, .12); }
+.flx-fc-button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+:root[data-flx-plain-buttons] .flx-fc-button { color: var(--flx-green, #2e6b55) !important; }
+:root[data-flx-plain-buttons] .flx-fc-button:hover { background: rgba(46, 107, 85, .12); }
+@media print { .flx-fc-button { display: none !important; } }

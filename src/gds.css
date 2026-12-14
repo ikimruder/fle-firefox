@@ -89,3 +89,13 @@ button[data-flx-pax-many] [data-flx-pax-red] {
 button[data-flx-pax-many] svg[data-flx-pax-red] * {
   fill: #ff5a4e !important;
 }
+
+/* Availability buttons, one per direction (PHX-EDI): outlined so they stand apart from *I / VI*. */
+#flx-gds-panel button[data-flx-gds-kind="avail"],
+[data-flx-gds-row] button[data-flx-gds-kind="avail"] {
+  background: #fff !important;
+  color: #c40000 !important;
+  box-shadow: inset 0 0 0 2px #e50000 !important;
+  letter-spacing: 0 !important;
+}
+#flx-gds-panel button[data-flx-gds-kind="avail"] { padding: 0 10px !important; font-size: 12px !important; }

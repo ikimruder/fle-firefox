@@ -323,8 +323,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // ---------- after an install or update ----------
 // Tabs that were already open still run the old copy of FLE, which
 // can't talk to the new one (buttons stop working until you refresh). Each such
-// tab refreshes itself the next time you switch to it, unless you've typed
-// something there; a tab you're looking at right now shows a small Refresh bar.
+// tab shows a small Refresh bar when you look at it. It never reloads by itself.
 
 const REFRESH_TABS = [
   'https://crm.flyluxury.com/*',
@@ -344,10 +343,6 @@ function armRefreshAfterUpdate(installedAt) {
   if (installedAt && performance.timeOrigin >= installedAt) return; // loaded after the update: already fresh
   if (window.__flxRefreshArmed) return;
   window.__flxRefreshArmed = true;
-  const typing = () =>
-    Array.from(document.querySelectorAll('textarea, input[type="text"], input:not([type]), [contenteditable="true"], [contenteditable=""]')).some(
-      (el) => el.getClientRects().length && String(el.value != null ? el.value : el.textContent || '').trim(),
-    );
   const bar = () => {
     if (document.getElementById('flx-refresh-bar')) return;
     const box = document.createElement('div');
@@ -369,21 +364,15 @@ function armRefreshAfterUpdate(installedAt) {
     box.append(button, close);
     (document.body || document.documentElement).appendChild(box);
   };
-  if (document.visibilityState === 'visible') {
-    bar();
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if (typing()) bar();
-    else location.reload();
-  });
+  if (document.visibilityState === 'visible') bar();
+  else document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') bar(); });
 }
 
 async function armOpenTabs(installedAt = WORKER_STARTED_AT) {
   const tabs = await chrome.tabs.query({ url: REFRESH_TABS }).catch(() => []);
   await Promise.all(
     tabs
-      .filter((tab) => !tab.discarded) // a sleeping tab reloads by itself when you open it
+      .filter((tab) => !tab.discarded) // a tab Chrome put to sleep reloads with the new copy anyway
       .map((tab) =>
         chrome.scripting
           .executeScript({ target: { tabId: tab.id }, func: armRefreshAfterUpdate, args: [installedAt] })
@@ -396,107 +385,14 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details && (details.reason === 'update' || details.reason === 'install')) armOpenTabs();
   // Auto-refresh and Red passengers aren't switches any more (always on): forget them, in case someone had one off.
   chrome.storage.sync.remove(['featAutoRefresh', 'featRedPassengers']).catch(() => null);
+  // Tab sleeping was removed: stop the old alarm and forget its state.
+  if (chrome.alarms) chrome.alarms.clear(OLD_SLEEP_ALARM).catch(() => null);
+  chrome.storage.session.remove('flxSleepState').catch(() => null);
 });
 
-// ---------- Sleep tabs ----------
-// FLE's work tabs (CRM, Matrix, Kayak, Google Flights) that you haven't looked at for about
-// a minute go to sleep (Chrome "discards" them) to free memory. A sleeping tab stays in the tab
-// strip and reloads when you click it. Never put to sleep: the tab showing in any window (both
-// halves of a split view), a tab
-// playing sound, a CRM tab with unsaved typing, or the main leads list (/leads), which is left to
-// Chrome's own memory saving. Built in (no switch in the menu).
-// Gmail and Basis are left out on purpose: they stay awake (Gmail keeps its notifications).
-
-const SLEEP_TABS = REFRESH_TABS.filter((pattern) => !pattern.includes('agentsearch.vercel.app'));
-const SLEEP_AFTER_MS = 60 * 1000;
-const LEADS_LIST_PAGE = /^https:\/\/crm\.flyluxury\.com\/leads\/?(?:[?#].*)?$/;
-const SLEEP_ALARM = 'flx-sleep-tabs';
-const SLEEP_STATE = 'flxSleepState'; // { away: { tabId: when you left it }, shown: { windowId: tabId } }
-
-// Runs inside a CRM tab. Must be self-contained.
-function unsavedTyping() {
-  const fields = document.querySelectorAll('[data-flx-typed], textarea, [contenteditable="true"], [contenteditable=""]');
-  for (const field of fields) {
-    if (!field.getClientRects().length) continue;
-    const value = field.value != null ? field.value : field.textContent;
-    if (String(value || '').trim()) return true;
-  }
-  return false;
-}
-
-let sleepQueue = Promise.resolve();
-function updateSleepState(change) {
-  sleepQueue = sleepQueue
-    .then(async () => {
-      const stored = await chrome.storage.session.get(SLEEP_STATE).catch(() => ({}));
-      const state = (stored && stored[SLEEP_STATE]) || { away: {}, shown: {} };
-      await change(state);
-      await chrome.storage.session.set({ [SLEEP_STATE]: state }).catch(() => null);
-    })
-    .catch(() => null);
-  return sleepQueue;
-}
-
-async function sleepIdleTabs() {
-  const tabs = (await chrome.tabs.query({ url: SLEEP_TABS }).catch(() => [])).filter(
-    (tab) => !LEADS_LIST_PAGE.test(tab.url || ''),
-  );
-  // Split view (Chrome 155+): both halves are on screen, but only one is the "active" tab.
-  const shownSplits = new Set(
-    (await chrome.tabs.query({ active: true }).catch(() => []))
-      .map((tab) => tab.splitViewId)
-      .filter((id) => typeof id === 'number' && id !== -1),
-  );
-  const onScreen = (tab) => typeof tab.splitViewId === 'number' && tab.splitViewId !== -1 && shownSplits.has(tab.splitViewId);
-  return updateSleepState(async (state) => {
-    const now = Date.now();
-    const away = {};
-    for (const tab of tabs) {
-      if (tab.active) {
-        state.shown[tab.windowId] = tab.id;
-        continue;
-      }
-      if (onScreen(tab)) continue; // the other half of the split you're looking at
-      if (tab.discarded) continue;
-      const since = state.away[tab.id] || now; // first time seen in the background: count from now
-      away[tab.id] = since;
-      if (now - since < SLEEP_AFTER_MS) continue;
-      if (tab.audible || tab.status !== 'complete' || tab.autoDiscardable === false) continue;
-      if (CRM_PAGE.test(tab.url || '')) {
-        const results = await chrome.scripting
-          .executeScript({ target: { tabId: tab.id }, func: unsavedTyping })
-          .catch(() => null);
-        if (!results || !results[0] || results[0].result !== false) continue; // typed text, or can't tell: leave it
-      }
-      const slept = await chrome.tabs.discard(tab.id).catch(() => null);
-      if (slept) delete away[tab.id];
-    }
-    state.away = away;
-  });
-}
-
-if (typeof chrome === 'object' && chrome.alarms && chrome.tabs && chrome.tabs.onActivated) {
-  // The tab you just left starts its minute now; the one you opened is awake.
-  chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
-    updateSleepState((state) => {
-      const before = state.shown[windowId];
-      if (before != null && before !== tabId) state.away[before] = Date.now();
-      delete state.away[tabId];
-      state.shown[windowId] = tabId;
-    });
-  });
-  chrome.tabs.onRemoved.addListener((tabId) => {
-    updateSleepState((state) => {
-      delete state.away[tabId];
-    });
-  });
-  chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === SLEEP_ALARM) sleepIdleTabs();
-  });
-  chrome.alarms.get(SLEEP_ALARM, (alarm) => {
-    if (!alarm) chrome.alarms.create(SLEEP_ALARM, { periodInMinutes: 0.5 });
-  });
-}
+// FLE doesn't put tabs to sleep or reload them: Chrome's own memory saver handles idle tabs.
+// Older versions put work tabs to sleep with an alarm; stop it on install or update.
+const OLD_SLEEP_ALARM = 'flx-sleep-tabs';
 
 if (typeof module === 'object' && module.exports) {
   module.exports = { composeUrl, accountPath, gmailCompose, startGmailMessage, REPORT_TO };
