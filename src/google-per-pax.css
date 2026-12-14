@@ -1,0 +1,11 @@
+/* "2,697/pax" under each Google Flights price (google-per-pax.js). Takes the price's own colour. */
+.flx-per-pax {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: normal;
+  white-space: nowrap;
+  color: inherit;
+  opacity: 0.85;
+}

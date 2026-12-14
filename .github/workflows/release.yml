@@ -1,0 +1,71 @@
+name: Sign and publish FLE for Firefox
+
+# Runs when a new Firefox version lands in src/ (or by hand from the Actions tab):
+# Mozilla signs it as an unlisted add-on, then the signed .xpi goes on the page and into
+# updates.json, so installed copies update themselves within a day.
+on:
+  push:
+    branches: [main]
+    paths: ['src/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read the version
+        id: v
+        run: echo "version=$(node -p "require('./src/manifest.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Already published?
+        id: check
+        run: |
+          if [ -f "fle-${{ steps.v.outputs.version }}.xpi" ]; then
+            echo "Version ${{ steps.v.outputs.version }} is already published."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign with Mozilla (unlisted)
+        if: steps.check.outputs.done == 'false'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::error::The AMO_JWT_ISSUER and AMO_JWT_SECRET secrets are missing."
+            exit 1
+          fi
+          npx --yes web-ext@10 sign --source-dir src --channel unlisted \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+            --artifacts-dir signed --approval-timeout 3600000 \
+            || echo "web-ext sign did not finish; checking AMO for the signed file instead"
+          ls signed/*.xpi 2>/dev/null || node .github/scripts/fetch-signed.js "${{ steps.v.outputs.version }}" signed
+
+      - name: Put it on the page
+        if: steps.check.outputs.done == 'false'
+        run: node .github/scripts/publish.js "${{ steps.v.outputs.version }}" signed
+
+      - name: Commit
+        if: steps.check.outputs.done == 'false'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "fle-${{ steps.v.outputs.version }}.xpi" FLE-for-Firefox.xpi updates.json index.html README.md
+          git commit -m "Publish FLE for Firefox ${{ steps.v.outputs.version }} (signed by Mozilla)"
+          git push

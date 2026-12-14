@@ -1,0 +1,75 @@
+/* Preview Email window: "Custom templates" (email-templates.js). Light or dark to match the CRM. */
+[data-flx-et].modal-header { flex-wrap: wrap; row-gap: 10px; }
+.flx-et-bar { order: 3; flex: 0 0 100%; display: flex; }
+.flx-et-open {
+  display: inline-flex !important; align-items: center; gap: 7px; padding: 6px 12px !important; font-weight: 600 !important;
+  border: 1px solid #c1ddd4 !important; color: var(--kt-primary, #335b4e) !important; background: transparent !important;
+}
+.flx-et-open:hover, .flx-et-open[aria-expanded="true"] { background: #f4f6fa !important; }
+[data-theme="dark"] .flx-et-open { border-color: #3d6b5a !important; color: #9fd8bf !important; }
+[data-theme="dark"] .flx-et-open:hover, [data-theme="dark"] .flx-et-open[aria-expanded="true"] { background: var(--kt-gray-200, #2b2b40) !important; }
+.flx-et-open .flx-et-plus { font-size: 15px; line-height: 1; font-weight: 700; }
+.flx-et-open .flx-et-caret { font-size: 10px; opacity: .8; }
+
+/* The menu */
+.flx-et-menu {
+  --et-bg: #fff; --et-text: #1f2329; --et-muted: #5f6368; --et-line: #eceef0; --et-hover: #f3f6f5; --et-accent: #2e6b55; --et-warn: #b06000; --et-ok: #188038;
+  position: fixed; z-index: 2147483000; width: 360px; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 10px; background: var(--et-bg); color: var(--et-text); text-align: left;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .22), 0 1px 3px rgba(0, 0, 0, .14);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+[data-theme="dark"] .flx-et-menu {
+  --et-bg: #2b2d30; --et-text: #e8eaed; --et-muted: #9aa0a6; --et-line: #3c4043; --et-hover: #34373b; --et-accent: #81c995; --et-warn: #fdd663; --et-ok: #81c995;
+}
+.flx-et-menu button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; }
+.flx-et-mhead { padding: 10px 14px 8px; border-bottom: 1px solid var(--et-line); }
+.flx-et-mtitle { font-weight: 700; }
+.flx-et-mfor { font-weight: 400; color: var(--et-muted); }
+.flx-et-mlist { overflow: auto; padding: 4px 0; flex: 1 1 auto; min-height: 0; }
+.flx-et-menu .flx-et-mi { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 14px; }
+.flx-et-menu .flx-et-mi + .flx-et-mi { border-top: 1px solid var(--et-line); }
+.flx-et-menu .flx-et-mi:hover, .flx-et-menu .flx-et-mi:focus-visible, .flx-et-menu .flx-et-manage:hover, .flx-et-menu .flx-et-manage:focus-visible { background: var(--et-hover); outline: none; }
+.flx-et-mname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flx-et-msub { color: var(--et-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flx-et-mwarn { color: var(--et-warn); font-size: 12px; }
+.flx-et-mopened { color: var(--et-ok); font-size: 11.5px; }
+.flx-et-mline { height: 1px; background: var(--et-line); flex: none; }
+.flx-et-menu .flx-et-manage { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 14px; color: var(--et-muted); flex: none; }
+.flx-et-menu .flx-et-manage:hover { color: var(--et-text); }
+.flx-et-mempty { margin: 0; padding: 12px 14px; color: var(--et-muted); }
+.flx-et-mempty p { margin: 0 0 10px; }
+.flx-et-menu .flx-et-create { display: inline-block; padding: 6px 12px; border-radius: 6px; background: var(--et-accent); color: #fff; font-weight: 600; }
+[data-theme="dark"] .flx-et-menu .flx-et-create { color: #202124; }
+
+/* Our entry at the top of the window's list */
+.flx-et-ilabel { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.flx-et-tag { flex: none; border: 1px solid #c1ddd4; color: #2e6b55; border-radius: 999px; padding: 0 8px; font-size: 10.5px; font-weight: 600; line-height: 17px; }
+[data-theme="dark"] .flx-et-tag { color: #9fd8bf; border-color: #3d6b5a; }
+.flx-et-when { color: #2e8b57 !important; }
+
+/* A custom template is showing: hide the CRM's preview and SEND EMAIL, show ours */
+[data-flx-custom] .email-preview > :not(.flx-et-preview) { display: none !important; }
+[data-flx-custom] #sales_edit_send_ticket_button { display: none !important; }
+.modal:not([data-flx-custom]) .flx-et-preview,
+.modal:not([data-flx-custom]) .flx-et-gmail,
+.modal:not([data-flx-custom]) .flx-et-hint { display: none !important; }
+.flx-et-preview { padding: 22px 24px 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.flx-et-preview > * { width: 100%; max-width: 600px; box-sizing: border-box; }
+.flx-et-psubject { font: 13px/1.4 Arial, Helvetica, sans-serif; color: #5f6368; }
+.flx-et-psubject b { color: #1f2329; }
+[data-theme="dark"] .flx-et-psubject { color: #9aa0a6; }
+[data-theme="dark"] .flx-et-psubject b { color: #e8eaed; }
+.flx-et-pbody {
+  background: #fff; color: #222; border-radius: 14px; box-shadow: 0 0 0 1px #eceef0; padding: 20px 26px;
+  font: small/1.5 Arial, Helvetica, sans-serif; text-align: left; word-break: break-word;
+}
+.flx-et-pbody blockquote { margin-top: 0; margin-bottom: 0; }
+.flx-et-pbody a { color: #1155cc; }
+.flx-et-pbody img { max-width: 100%; height: auto; }
+.flx-et-psig { font: 12px/1.4 Arial, Helvetica, sans-serif; color: #8a9096; }
+.flx-et-pwarn { font: 12.5px/1.4 Arial, Helvetica, sans-serif; color: #b06000; background: #fef7e0; border-radius: 8px; padding: 7px 12px; }
+[data-theme="dark"] .flx-et-pwarn { color: #fdd663; background: rgba(253, 214, 99, .12); }
+.flx-et-gmail { display: inline-flex !important; align-items: center; gap: 7px; white-space: nowrap; }
+.flx-et-preview > .flx-et-gmail { width: auto; align-self: center; }
+.flx-et-hint { margin: -8px 1rem 0; font-size: 11.5px; color: #7e8299; }

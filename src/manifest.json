@@ -1,0 +1,209 @@
+{
+  "manifest_version": 3,
+  "name": "FLE",
+  "version": "1.2.2",
+  "description": "Speeds up FlyLuxury CRM work: one-click flight searches, Sabre *I/VI* copying, Gmail and RingCentral contact, and quick lead tools.",
+  "permissions": [
+    "scripting",
+    "storage",
+    "clipboardWrite",
+    "activeTab",
+    "alarms",
+    "identity"
+  ],
+  "host_permissions": [
+    "https://mail.google.com/*",
+    "https://crm.flyluxury.com/*",
+    "https://agentsearch.vercel.app/*",
+    "https://matrix.itasoftware.com/*",
+    "https://www.kayak.com/*",
+    "https://kayak.com/*",
+    "https://www.google.com/travel/flights*",
+    "https://gmail.googleapis.com/*",
+    "https://www.googleapis.com/*",
+    "https://oauth2.googleapis.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "blast-core.js",
+      "blast-background.js",
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://crm.flyluxury.com/*"
+      ],
+      "js": [
+        "fl-features.js",
+        "leads-refresh.js",
+        "matrix-core.js",
+        "matrix-content.js",
+        "lead-core.js",
+        "content.js",
+        "basis-req.js",
+        "airports-data.js",
+        "airport-hover.js",
+        "text-templates-core.js",
+        "text-templates.js",
+        "email-templates-core.js",
+        "email-templates.js",
+        "contact-links.js",
+        "crm-extras.js",
+        "blast-core.js",
+        "blast-list.js",
+        "lead-drop.js",
+        "keepalive.js"
+      ],
+      "css": [
+        "matrix.css",
+        "content.css",
+        "brand.css",
+        "text-templates.css",
+        "email-templates.css",
+        "blast.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://crm.flyluxury.com/*"
+      ],
+      "js": [
+        "take-lead-live.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://matrix.itasoftware.com/search*"
+      ],
+      "js": [
+        "matrix-launcher.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://agentsearch.vercel.app/search*",
+        "https://agentsearch.vercel.app/flights*"
+      ],
+      "js": [
+        "basis-launcher.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://docs.google.com/forms/*/1FAIpQLSfw7ev6vrk7pJDRoDZQwtF1DOWQatDrjcn9IykdOqptqp__JA/*"
+      ],
+      "js": [
+        "fl-features.js",
+        "basis-req-form.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://matrix.itasoftware.com/*"
+      ],
+      "js": [
+        "gds-matrix-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.kayak.com/*",
+        "https://kayak.com/*"
+      ],
+      "js": [
+        "gds-kayak-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://matrix.itasoftware.com/*",
+        "https://www.kayak.com/*",
+        "https://kayak.com/*",
+        "https://www.google.com/travel/flights*",
+        "https://agentsearch.vercel.app/*"
+      ],
+      "js": [
+        "fl-features.js",
+        "airport-coords.js",
+        "gds-format.js",
+        "gds-ui.js",
+        "keepalive.js"
+      ],
+      "css": [
+        "gds.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.google.com/travel/flights*"
+      ],
+      "js": [
+        "google-per-pax.js"
+      ],
+      "css": [
+        "google-per-pax.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://booking.flyluxury.com/offer/*"
+      ],
+      "js": [
+        "seatmaps-data.js",
+        "seatmaps-official.js",
+        "seatmaps-core.js",
+        "seatmaps.js"
+      ],
+      "css": [
+        "seatmaps.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Fly Luxury Ext.",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "options_ui": {
+    "page": "templates.html",
+    "open_in_tab": true
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "fle@flyluxury.com",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "personallyIdentifyingInfo",
+          "personalCommunications"
+        ]
+      },
+      "update_url": "https://ikimruder.github.io/fle-firefox/updates.json"
+    }
+  }
+}

@@ -1,0 +1,91 @@
+/* *I / VI* copy buttons (Sabre red). */
+#flx-gds-panel {
+  position: fixed !important;
+  right: 24px !important;
+  bottom: 24px !important;
+  z-index: 2147483646 !important;
+  display: flex;
+  gap: 6px !important;
+  padding: 6px !important;
+  border-radius: 999px !important;
+  background: #fff !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22) !important;
+}
+
+#flx-gds-panel button,
+[data-flx-gds-row] button {
+  all: unset;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  background: #e50000 !important;
+  color: #fff !important;
+  font: 700 13px/1 Arial, Helvetica, sans-serif !important;
+  letter-spacing: 0.3px !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+
+#flx-gds-panel button {
+  min-width: 52px !important;
+  height: 34px !important;
+  padding: 0 12px !important;
+}
+
+[data-flx-gds-row] {
+  display: flex !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  margin: 6px 6px 2px !important;
+}
+
+[data-flx-gds-row] button {
+  min-width: 38px !important;
+  height: 22px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+}
+
+#flx-gds-panel button:hover,
+[data-flx-gds-row] button:hover {
+  filter: brightness(0.88);
+}
+
+#flx-gds-panel button:disabled,
+[data-flx-gds-row] button:disabled {
+  opacity: 0.55 !important;
+  cursor: progress !important;
+}
+
+#flx-gds-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 28px !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647 !important;
+  max-width: 420px !important;
+  padding: 10px 16px !important;
+  border-radius: 8px !important;
+  background: #1f2329 !important;
+  color: #fff !important;
+  font: 500 13px/1.35 Arial, Helvetica, sans-serif !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  text-align: center !important;
+}
+
+#flx-gds-toast.flx-gds-error {
+  background: #b3261e !important;
+}
+
+/* Google Flights: 2+ passengers, so prices are totals. The number and the
+   person icon turn red; the button itself stays as Google draws it. */
+button[data-flx-pax-many] [data-flx-pax-red] {
+  color: #ff5a4e !important;
+  fill: #ff5a4e !important;
+}
+
+button[data-flx-pax-many] svg[data-flx-pax-red] * {
+  fill: #ff5a4e !important;
+}

@@ -1,10 +1,14 @@
 # Releasing a new Firefox version
 
-1. Build the new Firefox version with a higher version number (the `update_url` stays `https://ikimruder.github.io/fle-firefox/updates.json`).
-2. On addons.mozilla.org: FLE → Upload New Version → "On your own". Wait for Approved.
-3. Download the signed `.xpi` from Manage Status & Versions.
-4. In this repo:
-   - add it as `fle-<version>.xpi` (Firefox updates from this one) and copy it over `FLE-for-Firefox.xpi` (the download button),
-   - add `{ "version": "<version>", "update_link": "https://ikimruder.github.io/fle-firefox/fle-<version>.xpi" }` to the end of the list in `updates.json`,
-   - change the version shown in `index.html` (`id="ver"`) and `README.md`.
-5. Push. Installed copies update within a day.
+Automatic. Put the new Firefox build in `src/` with a higher `version` in `src/manifest.json` and push to `main`.
+
+The **Sign and publish** workflow (`.github/workflows/release.yml`) then:
+
+1. sends `src/` to addons.mozilla.org to be signed as an unlisted add-on (secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`),
+2. waits for approval and downloads the signed `.xpi`,
+3. adds it as `fle-<version>.xpi` and `FLE-for-Firefox.xpi`, adds it to `updates.json`, and updates the version on the page and README,
+4. commits that back to `main`.
+
+Installed copies update within a day (Firefox checks `updates.json` daily; `about:addons` → gear → Check for Updates does it now).
+
+If a run times out waiting for Mozilla, run it again from the Actions tab: it picks up the already-submitted version instead of submitting it twice.

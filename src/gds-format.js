@@ -1,0 +1,621 @@
+// Sabre *I and VI* text from an itinerary read off ITA Matrix or Kayak.
+// Pure functions (no DOM), shared by the content script and the tests.
+(function attachGds(root, factory) {
+  'use strict';
+  const api = factory(root);
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  root.FlyGds = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function createGds(root) {
+  'use strict';
+
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  // Sabre day codes: Thursday is Q, Saturday is J.
+  const DAYS = ['S', 'M', 'T', 'W', 'Q', 'F', 'J']; // Sunday first, like getUTCDay()
+
+  const DEFAULT_SETTINGS = {
+    classFirst: 'F',
+    classBusiness: 'I',
+    classPremium: 'W',
+    classEconomy: 'Y',
+    status: 'SS',
+  };
+
+  const CABIN_NAMES = {
+    FIRST: 'FIRST',
+    BUSINESS: 'BUSINESS',
+    PREMIUM: 'PREMIUM ECONOMY',
+    ECONOMY: 'ECONOMY',
+  };
+
+  // ---------- small helpers ----------
+
+  function cabinKey(value) {
+    const text = String(value || '').toLowerCase();
+    if (!text) return null;
+    if (/first/.test(text)) return 'FIRST';
+    if (/business|^b$/.test(text)) return 'BUSINESS';
+    if (/premium/.test(text) || text === 'p') return 'PREMIUM';
+    if (/coach|economy|^e$/.test(text)) return 'ECONOMY';
+    return null;
+  }
+
+  function parseDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+  }
+
+  function parseTime(iso) {
+    const m = /T(\d{2}):(\d{2})/.exec(String(iso || ''));
+    return m ? { h: +m[1], min: +m[2] } : null;
+  }
+
+  function dayNumber(date) {
+    return Math.round(Date.UTC(date.y, date.m - 1, date.d) / 86400000);
+  }
+
+  function sabreDate(date) {
+    return String(date.d).padStart(2, '0') + MONTHS[date.m - 1];
+  }
+
+  function sabreDay(date) {
+    return DAYS[new Date(Date.UTC(date.y, date.m - 1, date.d)).getUTCDay()];
+  }
+
+  function sabreTime(time) {
+    const suffix = time.h < 12 ? 'A' : 'P';
+    const hour = time.h % 12 === 0 ? 12 : time.h % 12;
+    return `${hour}${String(time.min).padStart(2, '0')}${suffix}`;
+  }
+
+  function elapsed(minutes) {
+    if (!Number.isFinite(minutes) || minutes <= 0) return '';
+    return `${Math.floor(minutes / 60)}.${String(minutes % 60).padStart(2, '0')}`;
+  }
+
+  function miles(from, to, coords) {
+    const table = coords || root.FlyAirportCoords || {};
+    const a = table[from];
+    const b = table[to];
+    if (!a || !b) return '';
+    const rad = Math.PI / 180;
+    const dLat = (b[0] - a[0]) * rad;
+    const dLon = (b[1] - a[1]) * rad;
+    const h =
+      Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+    return String(Math.round(2 * 3958.7613 * Math.asin(Math.sqrt(h))));
+  }
+
+  // ---------- aircraft name -> IATA equipment code ----------
+
+  const EQUIPMENT_RULES = [
+    [/737\s*max\s*8|737-8\b|7m8/, '7M8'],
+    [/737\s*max\s*9|737-9\b|7m9/, '7M9'],
+    [/737\s*max/, '7M8'],
+    [/737-?(?:600)\b/, '736'],
+    [/737-?(?:700)\b/, '73G'],
+    [/737-?(?:800)\b/, '738'],
+    [/737-?(?:900)\s*er\b/, '73J'],
+    [/737-?(?:900)\b/, '739'],
+    [/737/, '737'],
+    [/747-?8/, '74H'],
+    [/747-?400/, '744'],
+    [/747/, '747'],
+    [/757-?300/, '753'],
+    [/757-?200/, '752'],
+    [/757/, '757'],
+    [/767-?400/, '764'],
+    [/767-?300/, '763'],
+    [/767-?200/, '762'],
+    [/767/, '767'],
+    [/777-?300\s*er|777-?300er|77w/, '77W'],
+    [/777-?300/, '773'],
+    [/777-?200\s*lr|77l/, '77L'],
+    [/777-?200/, '772'],
+    [/777-?9|777x/, '779'],
+    [/777/, '777'],
+    [/787-?10/, '781'],
+    [/787-?9/, '789'],
+    [/787-?8/, '788'],
+    [/787/, '787'],
+    [/a?220-?100|cs100/, '221'],
+    [/a?220-?300|cs300|a220/, '223'],
+    [/a318/, '318'],
+    [/a319\s*neo|a319n/, '31N'],
+    [/a319/, '319'],
+    [/a320\s*neo|a320n/, '32N'],
+    [/a320/, '320'],
+    [/a321\s*neo|a321n|a321\s*xlr|a321lr/, '32Q'],
+    [/a321/, '321'],
+    [/a330-?900|a330\s*neo/, '339'],
+    [/a330-?800/, '338'],
+    [/a330-?300/, '333'],
+    [/a330-?200/, '332'],
+    [/a330/, '330'],
+    [/a340-?600/, '346'],
+    [/a340-?300/, '343'],
+    [/a340/, '340'],
+    [/a350-?1000/, '351'],
+    [/a350-?900|a350/, '359'],
+    [/a380/, '388'],
+    [/(?:e|erj|embraer\s*)\s*-?190-?e2|e290/, '290'],
+    [/(?:e|erj|embraer\s*)\s*-?195-?e2|e295/, '295'],
+    [/(?:e|erj|embraer\s*|emb\s*)-?\s*170\b/, 'E70'],
+    [/(?:e|erj|embraer\s*|emb\s*)-?\s*175\b|rj175/, 'E75'],
+    [/(?:e|erj|embraer\s*|emb\s*)-?\s*190\b/, 'E90'],
+    [/(?:e|erj|embraer\s*|emb\s*)-?\s*195\b/, 'E95'],
+    [/erj-?\s*145|embraer\s*145|e145/, 'ER4'],
+    [/erj-?\s*140|e140/, 'ERD'],
+    [/erj-?\s*135|e135/, 'ER3'],
+    [/(?:regional jet|crj)\s*-?\s*1000/, 'CRK'],
+    [/(?:regional jet|crj)\s*-?\s*900/, 'CR9'],
+    [/(?:regional jet|crj)\s*-?\s*700/, 'CR7'],
+    [/(?:regional jet|crj)\s*-?\s*550/, 'CR5'],
+    [/(?:regional jet|crj)\s*-?\s*(?:200|100)/, 'CR2'],
+    [/dash\s*8.*(?:400|q400)|dhc-?8-?400|q400/, 'DH4'],
+    [/dash\s*8|dhc-?8/, 'DH8'],
+    [/atr\s*-?\s*72/, 'AT7'],
+    [/atr\s*-?\s*42/, 'AT4'],
+    [/saab\s*340/, 'SF3'],
+  ];
+
+  function equipmentCode(name) {
+    const text = String(name || '').toLowerCase().replace(/airbus\s*/, 'a').replace(/boeing\s*/, '');
+    if (!text) return '';
+    for (const [pattern, code] of EQUIPMENT_RULES) {
+      if (pattern.test(text)) return code;
+    }
+    return '';
+  }
+
+  // ---------- meals -> Sabre meal codes ----------
+
+  const MEAL_RULES = [
+    [/no meal/, 'N'],
+    [/continental breakfast/, 'K'],
+    [/food and beverages? for purchase/, 'G'],
+    [/refreshments? for purchase/, 'V'],
+    [/alcoholic beverages? for purchase/, 'P'],
+    [/(?:food|meals?|snacks?) for purchase|for purchase/, 'F'],
+    [/complimentary alcoholic|alcoholic beverages/, 'C'],
+    [/breakfast/, 'B'],
+    [/lunch/, 'L'],
+    [/dinner/, 'D'],
+    [/hot meal/, 'H'],
+    [/cold meal/, 'O'],
+    [/snack|brunch/, 'S'],
+    [/refreshment/, 'R'],
+    [/meal/, 'M'],
+  ];
+
+  function mealCodes(list) {
+    const codes = [];
+    for (const item of list || []) {
+      const text = String(item || '').toLowerCase();
+      const rule = MEAL_RULES.find(([pattern]) => pattern.test(text));
+      if (rule && !codes.includes(rule[1])) codes.push(rule[1]);
+    }
+    let out = codes.join('/');
+    while (out.length > 5) out = out.slice(0, out.lastIndexOf('/'));
+    return out;
+  }
+
+  function cleanOperator(text) {
+    return String(text || '')
+      .replace(/^\s*(?:operated by|plane and crew by)\s*/i, '')
+      .replace(/\s+for\s+.+$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+  }
+
+  // ---------- normalised itinerary ----------
+  // { seats, segments: [{ carrier, flight, bookingClass, cabin, origin, dest,
+  //   departure: 'YYYY-MM-DDTHH:MM', arrival, duration, aircraft, operator,
+  //   codeshare, meals }] }
+
+  function bookingClassFor(segment, settings) {
+    if (segment.bookingClass) return segment.bookingClass;
+    const s = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+    const byCabin = {
+      FIRST: s.classFirst,
+      BUSINESS: s.classBusiness,
+      PREMIUM: s.classPremium,
+      ECONOMY: s.classEconomy,
+    };
+    return String(byCabin[segment.cabin] || s.classEconomy || 'Y').slice(0, 1).toUpperCase();
+  }
+
+  function formatStarI(itinerary, settings) {
+    const s = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+    const status = `${String(s.status || 'SS').toUpperCase()}${itinerary.seats || 1}`;
+    return itinerary.segments
+      .map((seg, index) => {
+        const date = parseDate(seg.departure);
+        const number = String(seg.flight);
+        const flight = number.length >= 4 ? number : ` ${number}`;
+        return (
+          `${String(index + 1).padStart(2)} ${seg.carrier}${flight}${bookingClassFor(seg, s)} ` +
+          `${sabreDate(date)} ${sabreDay(date)} ${seg.origin}${seg.dest}*${status} ` +
+          `${sabreTime(parseTime(seg.departure))} ${sabreTime(parseTime(seg.arrival))} /DC${seg.carrier} /E`
+        );
+      })
+      .join('\n');
+  }
+
+  const VI_HEADER = '   FLIGHT  DATE  SEGMENT DPTR  ARVL    MLS  EQP  ELPD MILES SM';
+
+  function dayChange(seg) {
+    const diff = dayNumber(parseDate(seg.arrival)) - dayNumber(parseDate(seg.departure));
+    if (diff > 0) return `¥${diff}`;
+    if (diff < 0) return `-${-diff}`;
+    return '  ';
+  }
+
+  function formatVI(itinerary, options) {
+    const coords = options && options.coords;
+    const lines = [VI_HEADER];
+    itinerary.segments.forEach((seg, index) => {
+      const date = parseDate(seg.departure);
+      lines.push(
+        `${String(index + 1).padStart(2)} ${seg.carrier}${seg.codeshare ? '*' : ' '}` +
+          `${String(seg.flight).padStart(4)} ${sabreDate(date)} ${seg.origin} ${seg.dest} ` +
+          `${sabreTime(parseTime(seg.departure)).padStart(5)} ` +
+          `${sabreTime(parseTime(seg.arrival)).padStart(5)}${dayChange(seg)} ` +
+          `${String(seg.mealCode || '').padEnd(5)}${(equipmentCode(seg.aircraft) || '').padEnd(3)} ` +
+          `${elapsed(seg.duration).padStart(5)} ${miles(seg.origin, seg.dest, coords).padStart(5)}  N`,
+      );
+      if (seg.codeshare && seg.operator) {
+        lines.push(`*${seg.origin}-${seg.dest} OPERATED BY /${seg.operator}`);
+      }
+      if (seg.cabin && CABIN_NAMES[seg.cabin]) lines.push(`CABIN-${CABIN_NAMES[seg.cabin]}`);
+    });
+    lines[lines.length - 1] += '.';
+    return lines.join('\n');
+  }
+
+  // ---------- ITA Matrix "Copy itinerary as JSON" -> itinerary ----------
+
+  function fromMatrix(json) {
+    const data = typeof json === 'string' ? JSON.parse(json) : json;
+    const itinerary = data && data.itinerary;
+    if (!itinerary || !Array.isArray(itinerary.slices)) throw new Error('No itinerary in Matrix data');
+
+    const pax = (data.pricings && data.pricings[0] && data.pricings[0].ext && data.pricings[0].ext.pax) || {};
+    let seats = 0;
+    for (const [key, value] of Object.entries(pax)) {
+      if (!/lap/i.test(key)) seats += Number(value) || 0;
+    }
+    if (!seats) seats = Number(data.passengerCount) || 1;
+
+    const segments = [];
+    for (const slice of itinerary.slices) {
+      for (const seg of slice.segments || []) {
+        const legs = seg.legs || [];
+        const firstLeg = legs[0] || {};
+        const booking = (seg.bookingInfos && seg.bookingInfos[0]) || {};
+        const meals = [];
+        for (const leg of legs) {
+          for (const service of leg.services || []) meals.push(...(service.meals || []));
+        }
+        const disclosure = seg.ext && seg.ext.operationalDisclosure;
+        segments.push({
+          carrier: seg.carrier && seg.carrier.code,
+          flight: String(seg.flight && seg.flight.number),
+          bookingClass: booking.bookingCode || null,
+          cabin: cabinKey(booking.cabin),
+          origin: seg.origin && seg.origin.code,
+          dest: seg.destination && seg.destination.code,
+          departure: seg.departure,
+          arrival: seg.arrival,
+          duration: Number(seg.duration) || null,
+          aircraft: firstLeg.aircraft && firstLeg.aircraft.shortName,
+          operator: disclosure ? cleanOperator(disclosure) : null,
+          codeshare: Boolean(seg.codeshare || disclosure),
+          mealCode: mealCodes(meals),
+        });
+      }
+    }
+    if (!segments.length) throw new Error('No flights in Matrix data');
+    return { seats, segments };
+  }
+
+  // ---------- Kayak poll data -> itinerary ----------
+  // data = { result: {legs:[{segments:[{id}]}], cabins:{segId:text}, food:{segId:text}},
+  //          segments: {id: segment}, airlines: {code: name}, seats }
+
+  function normName(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z]/g, '');
+  }
+
+  function fromKayak(data) {
+    const segments = [];
+    for (const leg of data.result.legs || []) {
+      for (const ref of leg.segments || []) {
+        const seg = data.segments[ref.id];
+        if (!seg) throw new Error('Missing Kayak flight data');
+        const marketing = (data.airlines && data.airlines[seg.airline]) || '';
+        const operator = seg.operationalDisplay ? cleanOperator(seg.operationalDisplay) : null;
+        const codeshare = Boolean(
+          operator && (!marketing || !normName(operator).startsWith(normName(marketing))),
+        );
+        const food = (data.result.food && data.result.food[ref.id]) || '';
+        segments.push({
+          carrier: seg.airline,
+          flight: String(seg.flightNumber),
+          bookingClass: null,
+          cabin: cabinKey(data.result.cabins && data.result.cabins[ref.id]),
+          origin: seg.origin,
+          dest: seg.destination,
+          departure: seg.departure,
+          arrival: seg.arrival,
+          duration: Number(seg.duration) || null,
+          aircraft: seg.equipmentTypeName,
+          operator,
+          codeshare,
+          mealCode: food ? mealCodes([food]) : '',
+        });
+      }
+    }
+    if (!segments.length) throw new Error('No flights in Kayak data');
+    return { seats: data.seats || 1, segments };
+  }
+
+  function kayakSeatsFromUrl(url) {
+    const path = String(url || '');
+    let seats = 0;
+    const counts = path.match(/\/(\d+)(adults|seniors|youth|students)\b/g) || [];
+    for (const part of counts) seats += Number(/\d+/.exec(part)[0]);
+    const kids = /\/children-([0-9SL-]+)/i.exec(path);
+    if (kids) seats += kids[1].split('-').filter((age) => age && !/L$/i.test(age)).length;
+    return seats || 1;
+  }
+
+  // ---------- Google Flights booking page -> itinerary ----------
+  // The booking URL's `tfs` holds the chosen flights (carrier, number, cities,
+  // date); the page itself gives times, aircraft, cabin and operator.
+
+  function base64UrlBytes(text) {
+    let s = String(text || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    if (typeof atob === 'function') {
+      const bin = atob(s);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return Uint8Array.from(Buffer.from(s, 'base64'));
+  }
+
+  function readProto(bytes) {
+    const fields = [];
+    let i = 0;
+    function varint() {
+      let result = 0;
+      let shift = 0;
+      let byte;
+      do {
+        if (i >= bytes.length) throw new Error('Bad tfs');
+        byte = bytes[i++];
+        result += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+      } while (byte & 0x80);
+      return result;
+    }
+    while (i < bytes.length) {
+      const key = varint();
+      const field = Math.floor(key / 8);
+      const wire = key % 8;
+      if (wire === 0) fields.push({ field, value: varint() });
+      else if (wire === 2) {
+        const length = varint();
+        fields.push({ field, bytes: bytes.subarray(i, i + length) });
+        i += length;
+      } else if (wire === 5) i += 4;
+      else if (wire === 1) i += 8;
+      else throw new Error('Bad tfs');
+    }
+    return fields;
+  }
+
+  const utf8 = (bytes) => new TextDecoder().decode(bytes);
+
+  function decodeGoogleTfs(tfs) {
+    const top = readProto(base64UrlBytes(tfs));
+    const segments = [];
+    for (const leg of top.filter((f) => f.field === 3 && f.bytes)) {
+      for (const seg of readProto(leg.bytes).filter((f) => f.field === 4 && f.bytes)) {
+        const parts = {};
+        for (const f of readProto(seg.bytes)) if (f.bytes) parts[f.field] = utf8(f.bytes);
+        if (parts[5] && parts[6]) {
+          segments.push({ origin: parts[1], date: parts[2], dest: parts[3], carrier: parts[5], flight: parts[6] });
+        }
+      }
+    }
+    const pax = [];
+    for (const f of top.filter((x) => x.field === 8)) {
+      if (!f.bytes) {
+        pax.push(f.value);
+        continue;
+      }
+      // packed list of varints
+      let value = 0;
+      let shift = 0;
+      for (const byte of f.bytes) {
+        value += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+        if (!(byte & 0x80)) {
+          pax.push(value);
+          value = 0;
+          shift = 0;
+        }
+      }
+    }
+    const cabinField = top.find((f) => f.field === 9 && f.bytes === undefined);
+    return {
+      segments,
+      seats: pax.filter((v) => v !== 3).length || 1,
+      cabin: cabinField ? { 1: 'ECONOMY', 2: 'PREMIUM', 3: 'BUSINESS', 4: 'FIRST' }[cabinField.value] || null : null,
+    };
+  }
+
+  const MONTH_INDEX = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+  function clock(text) {
+    const m = /(\d{1,2}):(\d{2})\s*([ap])\.?m/i.exec(String(text || ''));
+    if (!m) return null;
+    let h = Number(m[1]) % 12;
+    if (/p/i.test(m[3])) h += 12;
+    return `${String(h).padStart(2, '0')}:${m[2]}`;
+  }
+
+  function isoDate(y, m, d) {
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  // details[i] = { depTime, arrTime, arrDate: 'Apr 21', duration (min), cabin,
+  //                aircraft, operator, meals: [] } for the i-th flight
+  function fromGoogle(tfs, details) {
+    const decoded = decodeGoogleTfs(tfs);
+    if (!decoded.segments.length) throw new Error('No flights in Google Flights link');
+    const segments = decoded.segments.map((seg, index) => {
+      const d = details[index];
+      if (!d || !clock(d.depTime) || !clock(d.arrTime)) throw new Error(`Missing details for ${seg.carrier}${seg.flight}`);
+      const dep = parseDate(seg.date);
+      let arrIso = seg.date;
+      const md = /([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})/.exec(String(d.arrDate || ''));
+      if (md && MONTH_INDEX[md[1].toLowerCase()]) {
+        const month = MONTH_INDEX[md[1].toLowerCase()];
+        arrIso = isoDate(month < dep.m ? dep.y + 1 : dep.y, month, Number(md[2]));
+      } else if (clock(d.arrTime) < clock(d.depTime)) {
+        const next = new Date(Date.UTC(dep.y, dep.m - 1, dep.d + 1));
+        arrIso = isoDate(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
+      }
+      const operator = d.operator ? cleanOperator(d.operator) : null;
+      return {
+        carrier: seg.carrier,
+        flight: String(seg.flight),
+        bookingClass: null,
+        cabin: cabinKey(d.cabin) || decoded.cabin,
+        origin: seg.origin,
+        dest: seg.dest,
+        departure: `${seg.date}T${clock(d.depTime)}`,
+        arrival: `${arrIso}T${clock(d.arrTime)}`,
+        duration: Number(d.duration) || null,
+        aircraft: d.aircraft || '',
+        operator,
+        codeshare: Boolean(operator),
+        mealCode: mealCodes(d.meals || []),
+      };
+    });
+    return { seats: decoded.seats, segments };
+  }
+
+  // ---------- Basis (agentsearch.vercel.app) "Itinerary details" ----------
+  // Reads the panel's text, e.g. for each flight:
+  //   Dubai (DXB) to Kigali (KGL) • Fri, Dec 25
+  //   WB 305 (Operated by RwandAir)
+  //   1:50 AM to 5:50 AM • (6h)
+  //   Airbus A320-100/200 | Business Class (I)
+  // Leg headers ("Dubai (DXB) to Mombasa (MBA) on Fri, Dec 25") are skipped.
+  // The year isn't shown, so it's the next one (from `today`) whose weekday matches.
+
+  const BASIS_ROUTE = /\(([A-Z]{3})\)\s*to\s*[^()\n]{0,80}?\(([A-Z]{3})\)(?!\s*on\b)/g;
+  const BASIS_DATE = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})\b/i;
+  const BASIS_FLIGHT_OPERATED = /\b([A-Z0-9]{2})\s?(\d{1,4})\s*\(\s*operated by\s*([^)]*)\)/i;
+  const BASIS_FLIGHT = /(?:^|[\s•·|])([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})(?=$|[\s(•·|])/m;
+  const BASIS_TIMES = /(\d{1,2}:\d{2}\s*[AP]\.?M\.?)\s*(?:to|–|—|-)\s*(\d{1,2}:\d{2}\s*[AP]\.?M\.?)(\s*\+\s*\d)?/i;
+  const BASIS_DURATION = /\(\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*\)/i;
+  const BASIS_CLASS = /\b(First|Business|Premium Economy|Premium|Economy)(?:\s+Class)?\s*\(\s*([A-Z])\s*\)/i;
+  const WEEKDAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+
+  function basisYear(month, day, weekday, today) {
+    const base = today instanceof Date ? today : new Date();
+    const earliest = Date.UTC(base.getFullYear(), base.getMonth(), base.getDate()) - 7 * 86400000;
+    const years = [base.getFullYear() - 1, base.getFullYear(), base.getFullYear() + 1, base.getFullYear() + 2];
+    const fits = (year) => {
+      const time = Date.UTC(year, month - 1, day);
+      return time >= earliest && (weekday == null || new Date(time).getUTCDay() === weekday);
+    };
+    const year = years.find(fits) || years.find((y) => Date.UTC(y, month - 1, day) >= earliest);
+    return year || base.getFullYear();
+  }
+
+  function basisSeats(text) {
+    const m = /(\d+)\s*(?:adults?|passengers?|travell?ers?|pax)\b/i.exec(String(text || ''));
+    const n = m ? Number(m[1]) : 1;
+    return n >= 1 && n <= 9 ? n : 1;
+  }
+
+  function fromBasis(text, options) {
+    const source = String(text || '').replace(/[  ]/g, ' ');
+    const today = options && options.today;
+    const starts = [];
+    BASIS_ROUTE.lastIndex = 0;
+    for (let m = BASIS_ROUTE.exec(source); m; m = BASIS_ROUTE.exec(source)) {
+      starts.push({ index: m.index, origin: m[1], dest: m[2] });
+    }
+    if (!starts.length) throw new Error('No flights in the Basis itinerary');
+
+    const segments = starts.map((start, i) => {
+      const chunk = source.slice(start.index, i + 1 < starts.length ? starts[i + 1].index : source.length);
+      const date = BASIS_DATE.exec(chunk);
+      const times = BASIS_TIMES.exec(chunk);
+      const afterDate = date ? chunk.slice(date.index + date[0].length) : chunk;
+      const flight = BASIS_FLIGHT_OPERATED.exec(afterDate) || BASIS_FLIGHT.exec(afterDate);
+      if (!date || !times || !flight) {
+        throw new Error(`Missing details for ${start.origin}-${start.dest}`);
+      }
+      const month = MONTH_INDEX[date[2].toLowerCase().slice(0, 3)];
+      const day = Number(date[3]);
+      const weekday = WEEKDAY_INDEX[date[1].toLowerCase().slice(0, 3)];
+      const year = basisYear(month, day, weekday, today);
+      const depIso = isoDate(year, month, day);
+      const depClock = clock(times[1]);
+      const arrClock = clock(times[2]);
+      let arrIso = depIso;
+      const plus = times[3] ? Number(times[3].replace(/\D/g, '')) : arrClock < depClock ? 1 : 0;
+      if (plus) {
+        const next = new Date(Date.UTC(year, month - 1, day + plus));
+        arrIso = isoDate(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
+      }
+      const duration = BASIS_DURATION.exec(chunk.slice(times.index + times[0].length));
+      const cls = BASIS_CLASS.exec(chunk);
+      const aircraft = (/([^\n|•]+?)\s*\|\s*(?:First|Business|Premium|Economy)/i.exec(chunk) || [])[1] || '';
+      const operator = flight.length > 3 && flight[3] ? cleanOperator(flight[3]) : null;
+      return {
+        carrier: flight[1].toUpperCase(),
+        flight: String(Number(flight[2])),
+        bookingClass: cls ? cls[2].toUpperCase() : null,
+        cabin: cls ? cabinKey(cls[1]) : null,
+        origin: start.origin,
+        dest: start.dest,
+        departure: `${depIso}T${depClock}`,
+        arrival: `${arrIso}T${arrClock}`,
+        duration: duration && (duration[1] || duration[2]) ? Number(duration[1] || 0) * 60 + Number(duration[2] || 0) : null,
+        aircraft: aircraft.trim(),
+        operator,
+        codeshare: false,
+        mealCode: '',
+      };
+    });
+    return { seats: (options && options.seats) || basisSeats(options && options.pageText), segments };
+  }
+
+  return {
+    DEFAULT_SETTINGS,
+    VI_HEADER,
+    fromBasis,
+    basisSeats,
+    equipmentCode,
+    mealCodes,
+    miles,
+    sabreTime,
+    formatStarI,
+    formatVI,
+    fromMatrix,
+    fromKayak,
+    kayakSeatsFromUrl,
+    decodeGoogleTfs,
+    fromGoogle,
+  };
+});

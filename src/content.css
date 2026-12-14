@@ -1,0 +1,251 @@
+/* ---------- Request Details header: Google + Basis ---------- */
+
+[data-flx-lead-host="v1"] > :first-child {
+  margin-right: auto !important;
+}
+
+.flx-lead-button[data-flx-lead-button] {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  /* Same size as the Matrix button in matrix.css (Kayak height). */
+  min-height: 22px;
+  margin-left: 5px;
+  padding: 0 7px;
+  border: 1px solid #285b4c;
+  border-radius: 4px;
+  background: #285b4c;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.flx-lead-button[data-flx-lead-button]:hover:not(:disabled) {
+  border-color: #1f493d;
+  background: #1f493d;
+}
+
+.flx-lead-button[data-flx-lead-button]:focus-visible {
+  outline: 2px solid #2675d8;
+  outline-offset: 2px;
+}
+
+.flx-lead-button[data-flx-lead-button]:disabled {
+  border-color: #9baaa5;
+  background: #9baaa5;
+  color: #fff;
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+/* Tighter buttons when the header row can't fit them all. */
+[data-flx-lead-host="v1"][data-flx-compact="1"] > .flx-lead-button[data-flx-lead-button],
+[data-flx-lead-host="v1"][data-flx-compact="1"] > [data-matrix-lead-button="v1"] {
+  margin-left: 4px !important;
+  padding: 0 5px !important;
+}
+
+[data-flx-lead-host="v1"][data-flx-compact="2"] > .flx-lead-button[data-flx-lead-button],
+[data-flx-lead-host="v1"][data-flx-compact="2"] > [data-matrix-lead-button="v1"] {
+  margin-left: 3px !important;
+  padding: 0 4px !important;
+  font-size: 10px !important;
+}
+
+/* ---------- Basis Req. next to "Save" in Comments ---------- */
+
+[data-flx-basis-req="v1"] {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[data-flx-basis-req="v1"] > a {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  /* Fallback (light theme). basis-req.js copies the Save button's actual look. */
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: #eef7fb;
+  color: #1d2b34;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+
+[data-flx-basis-req="v1"] > a:hover {
+  filter: brightness(0.96);
+}
+
+[data-flx-basis-req="v1"] > a:focus-visible {
+  outline: 2px solid #2675d8;
+  outline-offset: 2px;
+}
+
+/* ---------- Airport tooltip (hover a code in Request Details) ---------- */
+
+[data-flx-airport-tip="v1"] {
+  position: fixed;
+  z-index: 2147483647;
+  display: none;
+  box-sizing: border-box;
+  max-width: 320px;
+  margin: 0;
+  padding: 3px 7px;
+  border: 1px solid #767676;
+  border-radius: 0;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.25);
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Clickable phone / email (contact-links.js) ---------- */
+
+[data-flx-contact^="mailto:"] {
+  cursor: pointer !important;
+}
+
+[data-flx-contact^="mailto:"]:hover {
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+}
+
+/* Airport codes are clickable (click copies "City, Country"). */
+[data-flx-airport-clickable] {
+  cursor: pointer !important;
+}
+
+/* ---------- Call / Text icons next to the phone number ---------- */
+
+[data-flx-phone-actions="v1"],
+[data-flx-name-actions="v1"] {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+[data-flx-phone-actions="v1"] > [data-flx-action],
+[data-flx-name-actions="v1"] > [data-flx-action] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+[data-flx-phone-actions="v1"] > [data-flx-action] svg,
+[data-flx-name-actions="v1"] > [data-flx-action] svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+[data-flx-phone-actions="v1"] > [data-flx-action]:hover,
+[data-flx-name-actions="v1"] > [data-flx-action]:hover {
+  opacity: 0.7;
+}
+
+[data-flx-phone-actions="v1"] > [data-flx-action]:active,
+[data-flx-name-actions="v1"] > [data-flx-action]:active {
+  transform: scale(0.92);
+}
+
+[data-flx-phone-actions="v1"] > [data-flx-action]:focus-visible,
+[data-flx-name-actions="v1"] > [data-flx-action]:focus-visible {
+  outline: 2px solid #2675d8;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Speaker on the name row: the bars bounce while the name is being read. */
+[data-flx-name-actions="v1"] svg line {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+[data-flx-name-actions="v1"][data-speaking] svg line {
+  animation: flx-wave 0.55s ease-in-out infinite alternate;
+}
+
+[data-flx-name-actions="v1"][data-speaking] svg line:nth-child(2) { animation-delay: -0.15s; }
+[data-flx-name-actions="v1"][data-speaking] svg line:nth-child(3) { animation-delay: -0.3s; }
+[data-flx-name-actions="v1"][data-speaking] svg line:nth-child(4) { animation-delay: -0.45s; }
+[data-flx-name-actions="v1"][data-speaking] svg line:nth-child(5) { animation-delay: -0.2s; }
+
+@keyframes flx-wave {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1); }
+}
+
+/* ---------- Lead ID: click copies the lead's link ---------- */
+[data-flx-lead-id] {
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  cursor: pointer !important;
+}
+
+[data-flx-lead-id]:hover {
+  opacity: 0.75;
+}
+
+/* ---------- Links in Comments (drawn with the highlight API) ---------- */
+::highlight(flx-comment-links) {
+  color: #1f6feb;
+  text-decoration: underline;
+}
+
+/* ---------- Leads list: "Reached" in the CRM's green ---------- */
+[data-flx-reached] {
+  color: var(--flx-green, #2e6b55) !important;
+  font-weight: 600 !important;
+}
+
+#flx-crm-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 28px !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647 !important;
+  display: none;
+  max-width: 460px !important;
+  padding: 10px 16px !important;
+  border-radius: 8px !important;
+  background: #1f2329 !important;
+  color: #fff !important;
+  font: 500 13px/1.35 Arial, Helvetica, sans-serif !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  text-align: center !important;
+  word-break: break-all !important;
+}

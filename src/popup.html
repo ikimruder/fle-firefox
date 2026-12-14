@@ -1,0 +1,119 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  /* Light / dark follows the page the menu is opened on (popup.js sets data-theme). */
+  :root, :root[data-theme="light"] {
+    --bg: #fff; --text: #1f2329; --title: #003223; --muted: #5f6368; --faint: #8a9096;
+    --line: #eceef0; --line-soft: #f2f3f5; --off: #c9cdd2; --on: #2e6b55; --knob: #fff;
+    --field-bg: #fff; --field-border: #c4c7c5; --saved: #188038;
+    --bubble: #2e6b55; --bubble-text: #fff;
+  }
+  :root[data-theme="dark"] {
+    --bg: #202124; --text: #e8eaed; --title: #e8eaed; --muted: #9aa0a6; --faint: #80868b;
+    --line: #34363a; --line-soft: #2b2d30; --off: #5f6368; --on: #3a8a6c; --knob: #fff;
+    --field-bg: #2b2d30; --field-border: #5f6368; --saved: #81c995;
+    --bubble: #3a8a6c; --bubble-text: #fff;
+    color-scheme: dark;
+  }
+  :root:not([data-theme]) body { visibility: hidden; } /* until the page's theme is known (max ~¼ s) */
+  body { width: 248px; margin: 0; font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--text); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 9px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+  header img { width: 26px; height: 26px; border-radius: 6px; }
+  header h1 { margin: 0; font-size: 14px; font-weight: 700; color: var(--title); }
+  ul { list-style: none; margin: 0; padding: 4px 0; }
+  ul + ul { border-top: 1px solid var(--line); } /* splits Appearance from Usage */
+  li { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; }
+  li + li { border-top: 1px solid var(--line-soft); }
+  li label { cursor: pointer; flex: 1; }
+
+  /* switch */
+  .switch { position: relative; width: 34px; height: 20px; flex: none; }
+  .switch input { appearance: none; -webkit-appearance: none; margin: 0; width: 100%; height: 100%; border-radius: 999px; background: var(--off); cursor: pointer; transition: background .15s; outline: none; }
+  .switch input:checked { background: var(--on); }
+  .switch input:focus-visible { box-shadow: 0 0 0 3px rgba(46,107,85,.35); }
+  .switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px rgba(0,0,0,.25); pointer-events: none; transition: transform .15s; }
+  .switch input:checked + span { transform: translateX(14px); }
+
+  .link-row { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 14px;
+    border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; }
+  .link-row:hover { color: var(--text); }
+  .link-row:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+  details { border-top: 1px solid var(--line); padding: 0 14px; }
+  summary { cursor: pointer; padding: 8px 0; color: var(--muted); font-size: 12px; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: " ›"; }
+  details[open] summary::after { content: " ⌄"; }
+  details p { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
+  .cls { display: flex; align-items: center; justify-content: space-between; margin: 5px 0; font-size: 12px; }
+  .cls input { width: 40px; padding: 3px 5px; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field-bg); color: var(--text); font: 600 12px Arial; text-transform: uppercase; text-align: center; }
+  details .saved { color: var(--saved); font-size: 11.5px; height: 15px; margin-bottom: 6px; }
+
+  footer { border-top: 1px solid var(--line); padding: 8px 14px 10px; text-align: center; color: var(--faint); font-size: 11.5px; }
+  /* Hover the version: a "Report a problem" bubble pops up above it. */
+  .ver { position: relative; display: inline-block; cursor: default; outline: none; }
+  .ver::before { content: ""; position: absolute; left: -30px; right: -30px; bottom: 100%; height: 12px; } /* keeps the bubble open while the mouse moves up to it */
+  .report { all: unset; position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translate(-50%, 4px); white-space: nowrap;
+    padding: 6px 11px; border-radius: 7px; background: var(--bubble); color: var(--bubble-text); font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    box-shadow: 0 4px 14px rgba(0,0,0,.22); cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .12s, transform .12s, visibility .12s; }
+  .report::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--bubble); }
+  .report:hover { filter: brightness(1.08); }
+  .ver:hover .report, .ver:focus-within .report { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+  <header>
+    <img src="icons/menu-logo.png" alt="">
+    <h1>Fly Luxury Ext.</h1>
+  </header>
+
+  <!-- Appearance: how things look -->
+  <ul class="group" aria-label="Appearance">
+    <li title="Kayak, Matrix, Google and Basis in their brand colours. Off: the CRM's original green">
+      <label for="featBrandColours">Colored buttons</label>
+      <span class="switch"><input type="checkbox" role="switch" id="featBrandColours"><span></span></span>
+    </li>
+  </ul>
+  <!-- Usage: what FLE does for you -->
+  <ul class="group" aria-label="Usage">
+    <li title="The Basis Req. button next to Save in Comments. It fills in the Basis access form and sends it if you’re signed in with your @flyluxury.com account">
+      <label for="featBasisReq">Basis Req</label>
+      <span class="switch"><input type="checkbox" role="switch" id="featBasisReq"><span></span></span>
+    </li>
+    <li title="The sound-wave icon that reads the client’s name aloud">
+      <label for="featReadAloud">Read aloud</label>
+      <span class="switch"><input type="checkbox" role="switch" id="featReadAloud"><span></span></span>
+    </li>
+    <li title="Leads you open from the leads list go to a new tab and you stay on the list. Off: the CRM opens them its own way">
+      <label for="featLeadInNewTab">Lead in new tab</label>
+      <span class="switch"><input type="checkbox" role="switch" id="featLeadInNewTab"><span></span></span>
+    </li>
+  </ul>
+
+  <button type="button" class="link-row" id="openTemplates">Templates ›</button>
+  <button type="button" class="link-row" id="openBlast">Blast email ›</button>
+  <details>
+    <summary>*I booking classes</summary>
+    <p>Used when the site doesn’t show a booking class (Kayak, Google). Matrix and Basis classes are always kept.</p>
+    <div class="cls">First <input id="classFirst" maxlength="1"></div>
+    <div class="cls">Business <input id="classBusiness" maxlength="1"></div>
+    <div class="cls">Premium economy <input id="classPremium" maxlength="1"></div>
+    <div class="cls">Economy <input id="classEconomy" maxlength="1"></div>
+    <div class="cls">Segment status <input id="status" maxlength="2"></div>
+    <div class="saved" id="saved"></div>
+  </details>
+
+  <footer>
+    <span class="ver" tabindex="0">
+      <span id="version">Version 1.2</span>
+      <button type="button" class="report" id="report">Report a problem</button>
+    </span>
+  </footer>
+
+  <script src="fl-features.js"></script>
+  <script src="gds-format.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

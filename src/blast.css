@@ -1,0 +1,47 @@
+/* Blast list on the CRM pages (blast-list.js) */
+.flx-blast-tick {
+  display: inline-flex; align-items: center; margin: 0 7px 0 0; vertical-align: middle; cursor: pointer; position: relative;
+}
+.flx-blast-tick input {
+  appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 4px; cursor: pointer;
+  border: 1.5px solid #9fb8ae; background: transparent; transition: background .12s, border-color .12s;
+}
+.flx-blast-tick input:hover { border-color: #2e6b55; }
+.flx-blast-tick input:checked { background: #2e6b55; border-color: #2e6b55; }
+.flx-blast-tick input:focus-visible { outline: 2px solid #2675d8; outline-offset: 2px; }
+.flx-blast-tick span { position: absolute; left: 5px; top: 50%; width: 5px; height: 9px; margin-top: -6px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); opacity: 0; pointer-events: none; }
+.flx-blast-tick input:checked + span { opacity: 1; }
+[data-theme="dark"] .flx-blast-tick input { border-color: #5f7d72; }
+[data-theme="dark"] .flx-blast-tick input:checked { background: #3a8a6c; border-color: #3a8a6c; }
+/* "All" under the ID column's title */
+.flx-blast-all { display: flex; width: max-content; gap: 6px; margin: 7px 0 0; }
+.flx-blast-all em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; opacity: .85; user-select: none; }
+.flx-blast-tick input:indeterminate { background: #2e6b55; border-color: #2e6b55; }
+.flx-blast-tick input:indeterminate + span { opacity: 1; transform: none; border-width: 0 0 2px 0; width: 8px; height: 0; left: 4px; margin-top: -1px; }
+[data-theme="dark"] .flx-blast-tick input:indeterminate { background: #3a8a6c; border-color: #3a8a6c; }
+
+.flx-blast-bar {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2147482000;
+  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 999px;
+  background: #1f2329; color: #fff; box-shadow: 0 8px 26px rgba(0, 0, 0, .28);
+  font: 500 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; white-space: nowrap;
+}
+.flx-blast-bar .flx-bb-icon svg { width: 18px; height: 18px; fill: #9fd8bf; display: block; }
+.flx-blast-bar button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font-weight: 600; }
+.flx-blast-bar button:focus-visible { outline: 2px solid #9fd8bf; outline-offset: 1px; }
+.flx-blast-bar .flx-bb-page, .flx-blast-bar .flx-bb-clear { color: #c9d1ce; }
+.flx-blast-bar .flx-bb-page:hover, .flx-blast-bar .flx-bb-clear:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.flx-blast-bar .flx-bb-page[hidden] { display: none; }
+.flx-blast-bar .flx-bb-open { background: #2e6b55; color: #fff; }
+.flx-blast-bar .flx-bb-open:hover { filter: brightness(1.1); }
+
+.flx-blast-chip {
+  all: unset; box-sizing: border-box; cursor: pointer; margin-right: 8px; padding: 2px 9px; border-radius: 999px; vertical-align: middle;
+  border: 1px solid #c1ddd4; color: #2e6b55; font: 600 11.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+.flx-blast-chip:hover { background: #f4f6fa; }
+.flx-blast-chip.on { background: #2e6b55; border-color: #2e6b55; color: #fff; }
+.flx-blast-chip:focus-visible { outline: 2px solid #2675d8; outline-offset: 2px; }
+[data-theme="dark"] .flx-blast-chip { border-color: #3d6b5a; color: #9fd8bf; }
+[data-theme="dark"] .flx-blast-chip:hover { background: rgba(255, 255, 255, .06); }
+[data-theme="dark"] .flx-blast-chip.on { background: #3a8a6c; border-color: #3a8a6c; color: #fff; }

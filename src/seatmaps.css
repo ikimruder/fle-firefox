@@ -1,0 +1,28 @@
+/* Seat maps on offer pages (seatmaps.js): an icon after the aircraft, with a menu of choices on hover */
+.flx-seatmap-wrap { position: relative; display: inline-block; vertical-align: -4px; margin-left: 6px; }
+.flx-seatmap {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 6px; color: #2e6b55; text-decoration: none;
+  transition: background .12s, color .12s;
+}
+.flx-seatmap svg { width: 17px; height: 17px; fill: currentColor; display: block; }
+.flx-seatmap:hover, .flx-seatmap-wrap:focus-within .flx-seatmap { background: #e3f1ea; color: #1e5c45; }
+.flx-seatmap:focus-visible { outline: 2px solid #2675d8; outline-offset: 1px; }
+.flx-seatmap[data-kind="search"] { color: #8a9096; }
+
+.flx-seatmap-menu {
+  position: absolute; z-index: 2147483000; left: 0; top: 100%; margin-top: 4px; min-width: 260px;
+  display: flex; flex-direction: column; padding: 5px; border-radius: 9px; background: #fff;
+  border: 1px solid #dfe3e6; box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; text-align: left; white-space: nowrap;
+  opacity: 0; visibility: hidden; transform: translateY(-3px); transition: opacity .12s, transform .12s, visibility .12s;
+}
+.flx-seatmap-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; height: 8px; } /* keeps it open on the way down */
+.flx-seatmap-wrap:hover .flx-seatmap-menu, .flx-seatmap-wrap:focus-within .flx-seatmap-menu { opacity: 1; visibility: visible; transform: none; }
+.flx-seatmap-item {
+  display: block; padding: 7px 10px; border-radius: 6px; color: #1f2329 !important; text-decoration: none !important; font-weight: 400;
+}
+.flx-seatmap-item:first-child { font-weight: 600; color: #1e5c45 !important; }
+.flx-seatmap-item:hover, .flx-seatmap-item:focus-visible { background: #eef6f2; outline: none; }
+.flx-seatmap-item[data-kind="search"] { color: #5f6368 !important; }
+@media print { .flx-seatmap-wrap { display: none !important; } }

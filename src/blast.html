@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FLE · Blast email</title>
+<link rel="icon" href="icons/icon32.png">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1f2329; --title: #003223; --muted: #5f6368; --faint: #8a9096;
+    --line: #e3e6ea; --field: #fff; --field-line: #c9cdd2; --accent: #2e6b55; --accent-text: #fff;
+    --chip: #eef4f1; --chip-text: #1f4d3d; --preview: #f7f8fa; --warn: #b06000; --warn-bg: #fef7e0; --danger: #b3261e; --ok: #188038;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1e; --card: #26282b; --text: #e8eaed; --title: #e8eaed; --muted: #a8adb3; --faint: #80868b;
+      --line: #3a3d41; --field: #1f2023; --field-line: #4a4e53; --accent: #3a8a6c; --accent-text: #fff;
+      --chip: #2f3a35; --chip-text: #bfe3d2; --preview: #202225; --warn: #fdd663; --warn-bg: rgba(253, 214, 99, .1); --danger: #f28b82; --ok: #81c995;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 120px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  header img { width: 34px; height: 34px; border-radius: 8px; }
+  h1 { margin: 0; font-size: 22px; color: var(--title); }
+  h2 { margin: 0; font-size: 15px; }
+  .intro { margin: 0 0 18px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .faint { color: var(--faint); font-size: 12.5px; }
+  button { font: inherit; cursor: pointer; }
+  .primary { border: 0; background: var(--accent); color: var(--accent-text); border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+  .primary:hover:not(:disabled) { filter: brightness(1.06); }
+  .primary:disabled { opacity: .5; cursor: default; }
+  .small { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 7px; padding: 5px 11px; font-size: 13px; }
+  .small:hover:not(:disabled) { background: var(--chip); }
+  .small:disabled { opacity: .45; cursor: default; }
+  .danger { color: var(--danger); }
+  a { color: var(--accent); }
+  select, input[type="text"] { padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--field); color: var(--text); font: inherit; }
+  select { min-width: 260px; }
+  label.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+  .banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; background: var(--warn-bg); color: var(--warn); }
+  .banner[hidden] { display: none; }
+  .banner.error { background: rgba(179, 38, 30, .08); color: var(--danger); }
+
+  /* Gmail */
+  #gmail .who { font-weight: 600; }
+  #gmail .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); display: inline-block; }
+
+  /* leads */
+  .lhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--faint); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  tr.off td:not(:first-child):not(:last-child) { opacity: .55; }
+  col.c-in { width: 38px; } col.c-lead { width: 22%; } col.c-to { width: 22%; } col.c-flags { width: 20%; } col.c-act { width: 92px; }
+  .lname { font-weight: 600; }
+  .lnum { font-size: 12px; color: var(--faint); }
+  .lnum a { color: var(--faint); }
+  .subj { color: var(--muted); font-size: 13px; }
+  .flag { display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--warn-bg); color: var(--warn); }
+  .flag.block { background: rgba(179, 38, 30, .08); color: var(--danger); }
+  .flag.ok { background: var(--chip); color: var(--chip-text); }
+  .acts { display: flex; gap: 4px; justify-content: flex-end; }
+  .icon { border: 0; background: transparent; color: var(--muted); width: 30px; height: 28px; border-radius: 6px; display: grid; place-items: center; padding: 0; }
+  .icon:hover { background: var(--chip); color: var(--text); }
+  .icon svg { width: 18px; height: 18px; fill: currentColor; }
+  tr.open .icon.more svg { transform: rotate(180deg); }
+  tr.detail td { background: var(--preview); padding: 12px 14px 16px; }
+  .detail-grid { display: grid; gap: 8px; max-width: 760px; }
+  .detail-grid input { width: 100%; }
+  .email { background: #fff; color: #222; border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px 16px; font: small/1.5 Arial, Helvetica, sans-serif; outline: none; max-height: 460px; overflow: auto; }
+  .email:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 107, 85, .18); }
+  .email blockquote { margin-top: 0; margin-bottom: 0; }
+  .email img { max-width: 100%; height: auto; }
+  .email a { color: #1155cc; }
+  .edited { color: var(--accent); font-size: 12px; font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); padding: 22px 10px; }
+
+  /* send bar */
+  .sendbar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(0, 0, 0, .06); }
+  .sendbar .in { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .sendbar[hidden] { display: none; }
+
+  /* sending */
+  .progress { height: 8px; border-radius: 99px; background: var(--chip); overflow: hidden; margin: 10px 0 8px; }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .jitems { margin-top: 12px; max-height: 520px; overflow: auto; border-top: 1px solid var(--line); }
+  .jitem { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); align-items: baseline; font-size: 13.5px; }
+  .jitem .st { font-weight: 700; text-align: center; }
+  .st.sent { color: var(--ok); } .st.failed { color: var(--danger); } .st.sending { color: var(--accent); } .st.waiting, .st.cancelled { color: var(--faint); }
+  .jitem .why { color: var(--danger); font-size: 12.5px; grid-column: 2 / -1; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/menu-logo.png" alt="">
+    <h1>Blast email</h1>
+  </header>
+  <p class="intro">Send one of your email templates to the leads in your blast list. Each lead gets their own email from your Gmail, filled in with their details. Tick leads on the CRM's leads list (or "Add to blast" on a lead) to add them.</p>
+
+  <section class="card" id="gmail" aria-live="polite">
+    <div class="row" id="gmailOff">
+      <div style="flex:1;min-width:260px">
+        <h2>Connect your Gmail</h2>
+        <div class="muted">Sign in once with your @flyluxury.com Google account, in Google's own window. FLE only gets permission to send emails; it can't read your inbox.</div>
+      </div>
+      <button type="button" class="primary" id="connect">Connect Gmail</button>
+    </div>
+    <div class="row" id="gmailOn" hidden>
+      <span class="dot" aria-hidden="true"></span>
+      <span>Sending as <span class="who" id="who"></span></span>
+      <span class="faint" id="today"></span>
+      <span style="flex:1"></span>
+      <button type="button" class="small" id="disconnect">Disconnect</button>
+    </div>
+    <div class="banner error" id="gmailError" hidden style="margin:10px 0 0"></div>
+  </section>
+
+  <div id="setupArea">
+    <section class="card">
+      <div class="row">
+        <label for="template"><h2>Template</h2></label>
+        <select id="template"></select>
+        <a href="templates.html#emails" target="_blank" id="editTemplates">Edit templates</a>
+        <span style="flex:1"></span>
+        <label class="check" id="sigWrap"><input type="checkbox" id="useSig"> <span>Add my signature</span></label>
+      </div>
+      <div class="faint" id="sigNote" style="margin-top:6px"></div>
+      <div class="banner" id="noTemplates" hidden style="margin:12px 0 0">
+        <b>Create an email template first.</b> Blasts send one of your email templates, filled in for each lead.
+        <a href="templates.html#emails" target="_blank">Create one on the Templates page (Emails tab)</a>.
+        Had templates in FLE 1.1? Export them there, then Import them on the Templates page.
+      </div>
+    </section>
+
+    <div class="banner" id="globalWarn" hidden></div>
+
+    <section class="card">
+      <div class="lhead">
+        <div><h2 id="leadsTitle">Leads</h2><div class="muted" id="counts"></div></div>
+        <div class="row">
+          <button type="button" class="small" id="reload">Reload details</button>
+          <button type="button" class="small danger" id="clearList">Clear the list</button>
+        </div>
+      </div>
+      <div class="banner error" id="crmError" hidden></div>
+      <table>
+        <colgroup><col class="c-in"><col class="c-lead"><col class="c-to"><col><col class="c-flags"><col class="c-act"></colgroup>
+        <thead><tr><th><input type="checkbox" id="all" aria-label="Include every lead that can be sent"></th><th>Lead</th><th>Email</th><th>Subject</th><th>Notes</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="card" id="job" hidden aria-live="polite">
+    <div class="row">
+      <h2 id="jobTitle">Sending</h2>
+      <span style="flex:1"></span>
+      <button type="button" class="small" id="pause">Pause</button>
+      <button type="button" class="small" id="resume" hidden>Resume</button>
+      <button type="button" class="small danger" id="cancel">Cancel the rest</button>
+      <button type="button" class="primary" id="newBlast" hidden>New blast</button>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="muted" id="jobLine"></div>
+    <div class="banner" id="jobNote" hidden style="margin:10px 0 0"></div>
+    <div class="jitems" id="jobItems"></div>
+  </section>
+</main>
+
+<div class="sendbar" id="sendbar">
+  <div class="in">
+    <div><strong id="readyText"></strong><div class="faint" id="readyNote"></div></div>
+    <button type="button" class="primary" id="send" disabled>Send</button>
+  </div>
+</div>
+
+<script src="text-templates-core.js"></script>
+<script src="email-templates-core.js"></script>
+<script src="airports-data.js"></script>
+<script src="blast-core.js"></script>
+<script src="blast.js"></script>
+</body>
+</html>

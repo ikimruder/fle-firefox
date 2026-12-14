@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FLE · Templates</title>
+<link rel="icon" href="icons/icon32.png">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1f2329; --title: #003223; --muted: #5f6368; --faint: #8a9096;
+    --line: #e3e6ea; --field: #fff; --field-line: #c9cdd2; --accent: #2e6b55; --accent-text: #fff;
+    --chip: #eef4f1; --chip-text: #1f4d3d; --preview: #f7f8fa; --warn: #b06000; --danger: #b3261e;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1c1e; --card: #26282b; --text: #e8eaed; --title: #e8eaed; --muted: #a8adb3; --faint: #80868b;
+      --line: #3a3d41; --field: #1f2023; --field-line: #4a4e53; --accent: #3a8a6c; --accent-text: #fff;
+      --chip: #2f3a35; --chip-text: #bfe3d2; --preview: #202225; --warn: #fdd663; --danger: #f28b82;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  body[data-tab="emails"] main { max-width: 1160px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .tabs { display: flex; gap: 2px; margin-left: 14px; padding: 3px; border-radius: 10px; background: var(--chip); }
+  .tabs button { border: 0; background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 16px; font-weight: 600; }
+  .tabs button[aria-selected="true"] { background: var(--card); color: var(--title); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  body:not([data-tab="emails"]) .only-emails, body[data-tab="emails"] .only-texts { display: none !important; }
+  header img { width: 34px; height: 34px; border-radius: 8px; }
+  h1 { margin: 0; font-size: 22px; color: var(--title); }
+  .intro { margin: 0 0 22px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  label.field { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+  input[type="text"], textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--field); color: var(--text);
+    font: inherit; outline: none;
+  }
+  input[type="text"]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 107, 85, .18); }
+  #myName { max-width: 280px; }
+  .tpl-name { font-weight: 600; }
+  textarea { resize: vertical; min-height: 110px; line-height: 1.45; }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 8px; }
+  .chips span { color: var(--muted); font-size: 12.5px; margin-right: 2px; }
+  button { font: inherit; cursor: pointer; }
+  .chip { border: 0; border-radius: 999px; padding: 3px 10px; background: var(--chip); color: var(--chip-text); font-size: 12.5px; font-weight: 600; }
+  .chip:hover { filter: brightness(0.96); }
+  .preview { margin-top: 10px; background: var(--preview); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; }
+  .preview .label { display: block; color: var(--faint); font-size: 12px; margin-bottom: 4px; }
+  .preview .text { white-space: pre-wrap; word-break: break-word; }
+  .preview .text:empty::before { content: "Your text will show here, filled in for the lead."; color: var(--faint); }
+  .warn { color: var(--warn); font-size: 12.5px; margin-top: 6px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .count { color: var(--muted); font-size: 12.5px; }
+  .actions { display: flex; gap: 6px; }
+  .small { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 7px; padding: 4px 10px; font-size: 12.5px; }
+  .small:hover:not(:disabled) { background: var(--chip); }
+  .small:disabled { opacity: .4; cursor: default; }
+  .small.danger { color: var(--danger); }
+  .small.save:disabled { opacity: .6; }
+  .small.save.unsaved { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .small.save.unsaved:hover { filter: brightness(1.06); background: var(--accent); }
+  .primary { border: 0; background: var(--accent); color: var(--accent-text); border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+  .primary:hover { filter: brightness(1.06); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+  .bar .right { display: flex; gap: 8px; }
+  #status { color: var(--faint); font-size: 12.5px; min-height: 18px; margin-top: 14px; text-align: center; }
+  #status.error { color: var(--danger); }
+  .empty { text-align: center; color: var(--muted); padding: 26px 18px; }
+</style>
+<link rel="stylesheet" href="templates-emails.css">
+</head>
+<body>
+<main>
+  <header>
+    <img src="icons/menu-logo.png" alt="">
+    <h1>Templates</h1>
+    <nav class="tabs" role="tablist" aria-label="Template type">
+      <button type="button" role="tab" id="tabTexts" aria-controls="textsPanel" aria-selected="true">Texts</button>
+      <button type="button" role="tab" id="tabEmails" aria-controls="emailsPanel" aria-selected="false">Emails</button>
+    </nav>
+  </header>
+  <p class="intro only-texts">Your templates show up under the template icon next to a lead’s phone number, filled in with that lead’s details. Pick one and RingCentral opens with the message typed in. They’re saved to your Chrome profile, so only you see them.</p>
+  <p class="intro only-emails">Your email templates show up under “Custom templates” in the CRM’s Preview Email window, filled in with that lead’s details. Pick one and Gmail opens with the subject and message ready to send. They’re saved on this computer; use Export and Import to move them to another one.</p>
+
+  <section class="card">
+    <label class="field" for="myName">Your name</label>
+    <input type="text" id="myName" placeholder="e.g. Evan" autocomplete="off" maxlength="60">
+    <p class="hint">Used wherever a template has {my name}.</p>
+  </section>
+
+  <div id="textsPanel" role="tabpanel" aria-labelledby="tabTexts" class="only-texts">
+  <div class="bar">
+    <button type="button" class="primary" id="add">+ New template</button>
+    <div class="right">
+      <button type="button" class="small" id="export" title="Save your templates to a file you can send to a teammate">Export</button>
+      <button type="button" class="small" id="import" title="Add templates from a file a teammate exported">Import</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div id="list"></div>
+  </div>
+
+  <div id="emailsPanel" role="tabpanel" aria-labelledby="tabEmails" class="only-emails">
+    <section class="card sigcard">
+      <label class="field" for="signature">Signature for blasts</label>
+      <p class="hint" style="margin:0 0 8px">Gmail only adds your signature to emails you write in Gmail. For blast emails, copy your signature from Gmail (Settings → Signature) and paste it here.</p>
+      <div id="signature" class="editor sig" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Paste your signature here"></div>
+      <p class="hint" id="sigSaved" style="min-height:18px"></p>
+    </section>
+    <div class="bar">
+      <button type="button" class="primary" id="addEmail">+ New email template</button>
+      <div class="right">
+        <button type="button" class="small" id="exportEmails" title="Save your email templates to a file you can send to a teammate or open on another computer">Export</button>
+        <button type="button" class="small" id="importEmails" title="Add email templates from a file exported from FLE">Import</button>
+        <input type="file" id="importEmailsFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div id="emailList"></div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+<script src="text-templates-core.js"></script>
+<script src="email-templates-core.js"></script>
+<script src="templates.js"></script>
+<script src="templates-emails.js"></script>
+</body>
+</html>

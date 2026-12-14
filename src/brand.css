@@ -1,0 +1,125 @@
+/* Brand colours for each button. Change a colour here, then Reload the
+   extension and refresh the CRM tab. Disabled buttons stay grey. */
+:root {
+  --flx-kayak: #ff690f;     /* KAYAK orange */
+  --flx-matrix: #2a8cab;    /* ITA Matrix logo teal */
+  --flx-google: #a142f4;    /* Google purple (bright) */
+  --flx-basis: #1f43f4;     /* Basis blue (its Search button) */
+  --flx-basis-req: #1f43f4; /* Basis Req. uses Basis blue too */
+
+  /* Size of Kayak, Matrix, Google and Basis: all identical. */
+  --flx-btn-width: 48px;
+  --flx-btn-height: 22px;
+}
+
+/* Same size and shape for every Request Details button, whatever its label. */
+[data-flx-brand="kayak"],
+[data-matrix-lead-button="v1"],
+.flx-lead-button[data-flx-lead-button] {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  flex: 0 0 var(--flx-btn-width) !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: var(--flx-btn-width) !important;
+  min-width: var(--flx-btn-width) !important;
+  max-width: var(--flx-btn-width) !important;
+  height: var(--flx-btn-height) !important;
+  min-height: var(--flx-btn-height) !important;
+  max-height: var(--flx-btn-height) !important;
+  padding: 0 !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-radius: 4px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  vertical-align: middle !important;
+  box-shadow: none !important;
+}
+
+[data-matrix-lead-button="v1"],
+.flx-lead-button[data-flx-lead-button] {
+  margin-left: 4px !important;
+}
+
+/* If the row can't fit next to the title, all four shrink together. */
+[data-flx-lead-host="v1"][data-flx-compact="1"] > [data-flx-brand="kayak"],
+[data-flx-lead-host="v1"][data-flx-compact="1"] > [data-matrix-lead-button="v1"],
+[data-flx-lead-host="v1"][data-flx-compact="1"] > .flx-lead-button[data-flx-lead-button] {
+  flex-basis: 44px !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  padding: 0 !important;
+}
+
+[data-flx-lead-host="v1"][data-flx-compact="2"] > [data-flx-brand="kayak"],
+[data-flx-lead-host="v1"][data-flx-compact="2"] > [data-matrix-lead-button="v1"],
+[data-flx-lead-host="v1"][data-flx-compact="2"] > .flx-lead-button[data-flx-lead-button] {
+  flex-basis: 40px !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  padding: 0 !important;
+  font-size: 10px !important;
+}
+
+[data-flx-lead-host="v1"][data-flx-compact] > [data-matrix-lead-button="v1"],
+[data-flx-lead-host="v1"][data-flx-compact] > .flx-lead-button[data-flx-lead-button] {
+  margin-left: 3px !important;
+}
+
+/* Brand colours below only apply while "Colored buttons" is on in the FLE menu.
+   Off: every button keeps the CRM's original green (content.css / matrix.css). */
+
+/* Kayak (the CRM's own button) */
+:root:not([data-flx-plain-buttons]) [data-flx-brand="kayak"] {
+  border-color: var(--flx-kayak) !important;
+  background: var(--flx-kayak) !important;
+  color: #fff !important;
+}
+:root:not([data-flx-plain-buttons]) [data-flx-brand="kayak"] * {
+  color: #fff !important;
+}
+
+/* Matrix */
+:root:not([data-flx-plain-buttons]) [data-matrix-lead-button="v1"]:not(:disabled) {
+  border-color: var(--flx-matrix) !important;
+  background: var(--flx-matrix) !important;
+  color: #fff !important;
+}
+
+/* Google */
+:root:not([data-flx-plain-buttons]) .flx-lead-button[data-flx-lead-button="google"]:not(:disabled) {
+  border-color: var(--flx-google) !important;
+  background: var(--flx-google) !important;
+  color: #fff !important;
+}
+
+/* Basis */
+:root:not([data-flx-plain-buttons]) .flx-lead-button[data-flx-lead-button="basis"]:not(:disabled) {
+  border-color: var(--flx-basis) !important;
+  background: var(--flx-basis) !important;
+  color: #fff !important;
+}
+
+/* Basis Req. (Comments header) */
+:root:not([data-flx-plain-buttons]) [data-flx-basis-req="v1"] > a {
+  border-color: var(--flx-basis-req) !important;
+  background: var(--flx-basis-req) !important;
+  color: #fff !important;
+}
+
+/* Same hover feel for all of them */
+:root:not([data-flx-plain-buttons]) [data-flx-brand="kayak"]:hover,
+:root:not([data-flx-plain-buttons]) [data-matrix-lead-button="v1"]:hover:not(:disabled),
+:root:not([data-flx-plain-buttons]) .flx-lead-button[data-flx-lead-button]:hover:not(:disabled),
+:root:not([data-flx-plain-buttons]) [data-flx-basis-req="v1"] > a:hover {
+  filter: brightness(0.9);
+}

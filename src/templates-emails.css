@@ -1,0 +1,106 @@
+/* Templates page, Emails tab (templates-emails.js). Uses the page's colour variables. */
+.ecard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 14px; }
+.card.ecard { padding: 0; }
+.ecard:not(.open) .eopen, .ecard.open .eclosed { display: none; }
+
+/* Collapsed: one clickable summary row */
+.eclosed { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 18px; cursor: pointer; border-radius: 12px; }
+.eclosed:hover { background: var(--preview); }
+.eclosed:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.eclosed .sum { flex: 1; min-width: 0; }
+.eclosed .sum-name { display: block; font-weight: 600; }
+.eclosed .sum-subject { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eclosed .sum-state { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+.eclosed .sum-state.unsaved { color: var(--warn); }
+.eclosed svg { width: 22px; height: 22px; fill: var(--muted); flex: none; }
+.collapse svg { width: 20px; height: 20px; fill: currentColor; }
+
+/* Open: editor on the left, preview on the right */
+.eopen { padding: 16px 18px; }
+.egrid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+@media (max-width: 980px) { .egrid { grid-template-columns: minmax(0, 1fr); } }
+.ehead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.ehead .tpl-name { flex: 1; }
+.collapse { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 7px; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; }
+.collapse:hover { background: var(--chip); color: var(--text); }
+.erow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.erow > .lbl { color: var(--muted); font-size: 13px; font-weight: 600; width: 56px; flex: none; }
+
+.subject {
+  flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--field); color: var(--text);
+  white-space: pre; overflow-x: auto; overflow-y: hidden; outline: none; line-height: 22px; min-height: 38px; scrollbar-width: none;
+}
+.subject::-webkit-scrollbar { display: none; }
+.subject:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 107, 85, .18); }
+.subject:empty::before { content: attr(data-placeholder); color: var(--faint); }
+
+/* Gmail-like formatting bar */
+.toolbar {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: 4px 6px;
+  border: 1px solid var(--field-line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--preview);
+}
+.tb { border: 0; background: transparent; color: var(--text); height: 30px; min-width: 30px; padding: 0 5px; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px; opacity: .82; }
+.tb svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.tb .dd { width: 14px; height: 14px; margin-left: -2px; }
+.tb:hover { background: var(--chip); opacity: 1; }
+.tb[aria-pressed="true"] { background: var(--chip); color: var(--chip-text); opacity: 1; }
+.tb:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.tb.font { padding: 0 4px 0 8px; font-size: 13px; min-width: 104px; justify-content: space-between; }
+.tb.font span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+.tb .colorbar { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 1px; }
+.tb.color { position: relative; }
+.tsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+
+.pop {
+  position: absolute; z-index: 30; top: calc(100% + 4px); min-width: 150px; padding: 6px 0; border-radius: 8px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.pop .opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 14px; cursor: pointer; color: var(--text); white-space: nowrap; }
+.pop .opt:hover, .pop .opt:focus-visible { background: var(--chip); }
+.pop .opt .tick { width: 14px; color: var(--accent); }
+.pop.icons { display: flex; gap: 2px; padding: 4px; min-width: 0; }
+.pop.icons .opt { width: 32px; height: 30px; padding: 0; justify-content: center; border-radius: 5px; }
+.pop.icons svg { width: 18px; height: 18px; fill: currentColor; }
+.pop.colors { display: flex; gap: 16px; padding: 10px 12px; }
+.pop.colors h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.swatches { display: grid; grid-template-columns: repeat(8, 16px); gap: 3px; }
+.swatches button { width: 16px; height: 16px; padding: 0; border: 1px solid rgba(0, 0, 0, .12); border-radius: 2px; cursor: pointer; }
+.swatches button:hover, .swatches button:focus-visible { outline: 2px solid var(--text); outline-offset: 0; }
+.pop.link { padding: 10px 12px; width: 320px; }
+.pop.link label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+.pop.link .row { display: flex; gap: 6px; }
+.pop.link input { flex: 1; }
+.pop.link .unlink { margin-top: 8px; }
+
+/* The message itself: white, like an email */
+.editor {
+  min-height: 240px; max-height: 560px; overflow: auto; padding: 12px 14px; border: 1px solid var(--field-line); border-radius: 0 0 8px 8px;
+  background: #fff; color: #222; font: small/1.5 Arial, Helvetica, sans-serif; outline: none; word-break: break-word;
+}
+.editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 107, 85, .18); }
+.editor:empty::before { content: attr(data-placeholder); color: #8a9096; }
+.editor blockquote { margin-top: 0; margin-bottom: 0; }
+.editor a, .email a { color: #1155cc; }
+
+/* Blanks: green tags you can't type inside */
+.flx-blank {
+  padding: 0 6px; margin: 0 1px; border-radius: 999px; background: #e3f1ea; color: #1e5c45; box-shadow: inset 0 0 0 1px #c7e3d5;
+  white-space: nowrap; cursor: default; user-select: all; -webkit-box-decoration-break: clone;
+}
+.editor .flx-blank { font-weight: inherit; }
+.editor b .flx-blank, .editor strong .flx-blank { font-weight: 700; }
+.subject .flx-blank, .sum-subject .flx-blank { background: var(--chip); color: var(--chip-text); box-shadow: none; font-weight: 600; font-size: .92em; }
+
+/* Preview */
+.epreview { background: var(--preview); border: 1px dashed var(--line); border-radius: 10px; padding: 12px; }
+.epreview .label { display: block; color: var(--faint); font-size: 12px; margin-bottom: 8px; }
+.epreview .esubject { font-size: 13px; color: var(--muted); margin-bottom: 8px; word-break: break-word; }
+.epreview .esubject b { color: var(--text); }
+.email { background: #fff; color: #222; border: 1px solid #eceef0; border-radius: 10px; padding: 14px 16px; font: small/1.5 Arial, Helvetica, sans-serif; word-break: break-word; max-height: 520px; overflow: auto; }
+.email:empty::before { content: "Your email will show here, filled in for the lead."; color: #8a9096; }
+.email blockquote { margin-top: 0; margin-bottom: 0; }
+.email img { max-width: 100%; height: auto; }
+.sig { color: var(--faint); font-size: 12px; margin-top: 8px; }
+.editor.sig { min-height: 70px; max-height: 260px; border-radius: 8px; }
+.efoot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }

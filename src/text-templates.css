@@ -1,0 +1,55 @@
+/* Text templates list on the lead page (text-templates.js). Light or dark to match the CRM. */
+#flx-template-picker {
+  --tp-bg: #fff; --tp-text: #1f2329; --tp-muted: #5f6368; --tp-line: #eceef0; --tp-hover: #f3f6f5;
+  --tp-accent: #2e6b55; --tp-warn: #b06000;
+  position: fixed;
+  z-index: 2147483000;
+  width: 260px;
+  max-height: min(440px, calc(100vh - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--tp-bg);
+  color: var(--tp-text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  text-align: left;
+  overflow: hidden;
+}
+#flx-template-picker[data-theme="dark"] {
+  --tp-bg: #2b2d30; --tp-text: #e8eaed; --tp-muted: #9aa0a6; --tp-line: #3c4043; --tp-hover: #34373b;
+  --tp-accent: #81c995; --tp-warn: #fdd663;
+}
+#flx-template-picker .flx-tp-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px 8px 14px; border-bottom: 1px solid var(--tp-line);
+}
+#flx-template-picker .flx-tp-title { font-weight: 700; }
+#flx-template-picker button {
+  all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit;
+}
+#flx-template-picker .flx-tp-edit { color: var(--tp-accent); font-weight: 600; padding: 2px 6px; border-radius: 5px; }
+#flx-template-picker .flx-tp-edit:hover { background: var(--tp-hover); }
+#flx-template-picker .flx-tp-list { overflow: auto; padding: 4px 0; }
+#flx-template-picker .flx-tp-item {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 14px;
+}
+#flx-template-picker .flx-tp-item + .flx-tp-item { border-top: 1px solid var(--tp-line); }
+#flx-template-picker .flx-tp-item:hover,
+#flx-template-picker .flx-tp-item:focus-visible { background: var(--tp-hover); outline: none; }
+#flx-template-picker .flx-tp-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#flx-template-picker .flx-tp-warn { color: var(--tp-warn); font-size: 12px; }
+#flx-template-picker .flx-tp-empty { padding: 14px; color: var(--tp-muted); }
+#flx-template-picker .flx-tp-empty p { margin: 0 0 10px; }
+#flx-template-picker .flx-tp-create {
+  display: inline-block; padding: 6px 12px; border-radius: 6px; background: var(--tp-accent); color: #fff; font-weight: 600;
+}
+#flx-template-picker[data-theme="dark"] .flx-tp-create { color: #202124; }
+
+#flx-template-toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 2147483001;
+  max-width: 520px; padding: 10px 16px; border-radius: 10px; background: #1f2329; color: #fff;
+  font: 500 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); text-align: center;
+}
+#flx-template-toast[data-error] { background: #a50e0e; }
