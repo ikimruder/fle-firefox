@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="342" height="68" viewBox="0 0 342 68" role="img" aria-label="Download FLE for Firefox">
+  <rect x="0" y="0" width="342" height="68" rx="14" fill="#cea67d"/>
+  <g fill="none" stroke="#15223b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(34 22)">
+    <path d="M12 2v14"/><path d="m5.5 9.5 6.5 6.5 6.5-6.5"/><path d="M3 22h18"/>
+  </g>
+  <text x="66" y="41.5" fill="#15223b" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Download FLE for Firefox</text>
+</svg>
