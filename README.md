@@ -8,7 +8,7 @@
   <a href="https://ikimruder.github.io/fle-firefox/FLE-for-Firefox.xpi"><img src="download-button.svg" width="342" alt="Download FLE for Firefox"></a>
 </p>
 
-<p align="center">Version <b>1.2.2</b> · Needs Firefox 142 or newer · Updates itself</p>
+<p align="center">Version <b>1.2.3</b> · Needs Firefox 142 or newer · Updates itself</p>
 
 ---
 

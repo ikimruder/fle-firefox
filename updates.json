@@ -9,6 +9,10 @@
         {
           "version": "1.2.2",
           "update_link": "https://ikimruder.github.io/fle-firefox/fle-1.2.2.xpi"
+        },
+        {
+          "version": "1.2.3",
+          "update_link": "https://ikimruder.github.io/fle-firefox/fle-1.2.3.xpi"
         }
       ]
     }
