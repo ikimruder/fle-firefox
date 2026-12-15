@@ -90,6 +90,10 @@
     }
     const got = (state.log[entry.number] || []).filter((sent) => t && sent.template === t.id).pop();
     if (got) warn.push(`Got this on ${E.formatWhen(got.at)}`);
+    // Already blasted today with another template: left out until you tick it.
+    const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+    const today = (state.log[entry.number] || []).filter((sent) => sent.at >= startOfDay.getTime() && (!t || sent.template !== t.id)).pop();
+    if (today) warn.push(`Emailed today (“${today.name || 'another template'}”)`);
     const main = (row.addresses[0] || '').toLowerCase();
     if (main && seenAddresses.has(main)) warn.push(`Same email as lead ${seenAddresses.get(main)}`);
     if (main && !seenAddresses.has(main)) seenAddresses.set(main, entry.number);

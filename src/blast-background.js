@@ -293,6 +293,13 @@ async function countSent() {
   await chrome.storage.local.set({ [BLAST.STORAGE.daily]: { date: BLAST.today(), count } });
 }
 
+async function sentRecently(number, templateId) {
+  if (!number || !templateId) return false;
+  const stored = await chrome.storage.local.get(BLAST.STORAGE.log);
+  const log = stored[BLAST.STORAGE.log] || {};
+  return (log[number] || []).some((entry) => entry.template === templateId && Date.now() - entry.at < 24 * 3600 * 1000);
+}
+
 async function logSent(number, templateId, templateName) {
   const stored = await chrome.storage.local.get(BLAST.STORAGE.log);
   const log = stored[BLAST.STORAGE.log] || {};
@@ -348,7 +355,11 @@ async function runBlast() {
       });
       const result = {};
       let extraWait = 0;
-      try {
+      // Last check before sending: never the same template to the same lead twice within 24 hours
+      // (e.g. two Blast pages, or a list added twice).
+      const already = await sentRecently(item.number, job.templateId);
+      if (already) Object.assign(result, { state: 'failed', error: 'Not sent: this lead already got this template in the last 24 hours.' });
+      else try {
         await gmailSend(account.token, buildMessage({ fromName: job.fromName, fromEmail: account.email, to: item.to, subject: item.subject, html: item.html, text: item.text }));
         authFailures = 0;
         Object.assign(result, { state: 'sent', sentAt: Date.now(), from: account.email });

@@ -237,7 +237,14 @@
       if (filled.missing.includes('my name')) notes.push('Set your name under Edit');
       if (filled.unknown.length) notes.push(`Unknown blank: ${filled.unknown.join(', ')}`);
       if (notes.length) row.append(element('span', 'flx-tp-warn', notes.join(' · ')));
+      // A blank that can't be filled: the first click only warns; click again to send it as is.
       row.addEventListener('click', () => {
+        if (notes.length && !row.hasAttribute('data-flx-confirm')) {
+          row.setAttribute('data-flx-confirm', '');
+          const warn = row.querySelector('.flx-tp-warn');
+          if (warn) warn.textContent = `${notes.join(' · ')}. Click again to send it as is.`;
+          return;
+        }
         close();
         send(filled.text, number);
       });

@@ -53,3 +53,6 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); text-align: center;
 }
 #flx-template-toast[data-error] { background: #a50e0e; }
+/* First click on a template with a missing blank: it asks for a second click. */
+#flx-template-picker .flx-tp-item[data-flx-confirm] { box-shadow: inset 3px 0 0 #e8a33d; }
+#flx-template-picker .flx-tp-item[data-flx-confirm] .flx-tp-warn { font-weight: 600; }

@@ -249,3 +249,18 @@
   text-align: center !important;
   word-break: break-all !important;
 }
+
+/* Lead page: client's local time next to the phone number (client-time.js). */
+#flx-client-time {
+  position: absolute !important;
+  z-index: 50 !important;
+  color: #8a94a0 !important;
+  font-family: inherit !important;
+  white-space: nowrap !important;
+  pointer-events: auto !important;
+  cursor: default !important;
+}
+#flx-client-time.flx-ct-problem {
+  color: #b26a00 !important;
+  font-weight: 600 !important;
+}

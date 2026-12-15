@@ -5,7 +5,8 @@
 
 // Clicking a lead's email in the CRM (contact-links.js) asks this background
 // script to start a Gmail message to that address: it switches to your open
-// Gmail tab (or opens one), presses Compose and fills in "To". If Gmail's page
+// Gmail tab (or opens one), searches Gmail for the address (your conversations
+// with the client), then presses Compose on top and fills in "To". If Gmail's page
 // can't be driven (e.g. not signed in yet), it opens Gmail's own compose page
 // with the address filled in instead.
 
@@ -209,9 +210,33 @@ async function showGmailTab(nearTab) {
   return tab;
 }
 
-async function startGmailMessage(to, crmTab, subject, message) {
+// Runs inside the Gmail tab: search Gmail for the client's address, so your conversations with
+// them show behind the new message. Must be self-contained.
+async function gmailSearch(address) {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const target = `#search/${encodeURIComponent(address)}`;
+  if (location.hash !== target) location.hash = target;
+  // Give Gmail a moment to show the results before Compose opens on top.
+  for (const until = Date.now() + 4000; Date.now() < until; ) {
+    await sleep(200);
+    if (location.hash === target && /search/i.test(document.title)) break;
+  }
+  await sleep(400);
+  return { ok: location.hash === target };
+}
+
+async function startGmailMessage(to, crmTab, subject, message, options) {
   const tab = await showGmailTab(crmTab);
   await waitForLoad(tab.id);
+
+  // Lead email click: search the client's address first (failsafe: Compose still opens if it can't).
+  if (options && options.search) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: gmailSearch, args: [to] });
+    } catch (_error) {
+      // not signed in / Gmail not ready: go straight on to Compose
+    }
+  }
 
   let result = null;
   try {
@@ -237,6 +262,37 @@ async function startGmailMessage(to, crmTab, subject, message) {
   }
   return { ok: true };
 }
+
+// "FLE couldn't read this page – Report" (fle-alarm.js): a Gmail draft to Evan with what failed.
+const ALARM_SITES = /^https:\/\/(?:crm\.flyluxury\.com|matrix\.itasoftware\.com|(?:www\.)?kayak\.com|www\.google\.com|agentsearch\.vercel\.app|(?:www\.)?flightconnections\.com|booking\.flyluxury\.com)\//;
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'flx-report-page') return false;
+  const from = sender && sender.tab && (sender.url || sender.tab.url || '');
+  if (!from || !ALARM_SITES.test(from)) {
+    sendResponse({ ok: false });
+    return false;
+  }
+  sendResponse({ ok: true });
+  const version = chrome.runtime.getManifest().version;
+  const subject = `FLE couldn’t read a page (FLE ${version})`;
+  const clean = (value, max) => String(value || '').replace(/[<>]/g, '').slice(0, max);
+  const lines = [
+    'FLE showed "FLE couldn’t read this page" here:',
+    '',
+    `Page: ${clean(message.page, 300)}`,
+    `Part: ${clean(message.where, 80)}`,
+    `Problem: ${clean(message.detail, 400)}`,
+    `FLE: ${version} · ${clean(navigator.userAgent, 200)}`,
+    '',
+    'Anything else you noticed:',
+  ];
+  const text = lines.join('\n');
+  const html = lines.map((line) => (line ? line.replace(/&/g, '&amp;') : '<br>')).map((line) => `<div>${line}</div>`).join('');
+  startGmailMessage(REPORT_TO, sender.tab, subject, { html, text }).catch(() =>
+    chrome.tabs.create({ url: composeUrl(REPORT_TO, '', subject, text), active: true }),
+  );
+  return false;
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // "Report a problem" from the extension's own menu.
@@ -314,10 +370,71 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Confirm at once; the Gmail work (which can take a few seconds while Gmail
   // loads) carries on here, with its own fallback.
   sendResponse({ ok: true });
-  startGmailMessage(message.to, sender.tab).catch(() =>
+  startGmailMessage(message.to, sender.tab, '', null, { search: true }).catch(() =>
     chrome.tabs.create({ url: composeUrl(message.to, ''), active: true }),
   );
   return false;
+});
+
+// ---------- the lead's passenger count for searches opened from it ----------
+// A tab opened from a lead page (Kayak, Matrix, Google, Basis…) is remembered with that lead's
+// passenger count (asked from the lead page, content.js), and so are tabs that tab opens itself
+// (Kayak's or Google's booking page). gds-ui.js asks for it to warn about a different count.
+const PAX_KEY = 'flxSearchPax';
+const SEARCH_SITE = /^https:\/\/(?:matrix\.itasoftware\.com|(?:www\.)?kayak\.com|www\.google\.com\/travel\/flights|agentsearch\.vercel\.app)\//;
+
+async function paxMap() {
+  try {
+    const stored = await chrome.storage.session.get(PAX_KEY);
+    return (stored && stored[PAX_KEY]) || {};
+  } catch (_error) {
+    return {};
+  }
+}
+async function rememberPax(tabId, pax) {
+  const map = await paxMap();
+  map[tabId] = pax;
+  const ids = Object.keys(map);
+  if (ids.length > 200) delete map[ids[0]];
+  try {
+    await chrome.storage.session.set({ [PAX_KEY]: map });
+  } catch (_error) {
+    // session storage unavailable: no warning, nothing breaks
+  }
+}
+
+const paxChecked = new Set(); // tab ids already looked at
+async function adoptLeadPax(tab) {
+  // Only the first page a tab opens, and only a search site: a blank new tab you then type an
+  // address into, or another site, never inherits a count.
+  const url = (tab && (tab.pendingUrl || tab.url)) || '';
+  if (!tab || tab.openerTabId == null || paxChecked.has(tab.id) || !url || url === 'about:blank') return;
+  paxChecked.add(tab.id);
+  if (!SEARCH_SITE.test(url)) return;
+  if (paxChecked.size > 500) paxChecked.delete(paxChecked.values().next().value);
+  try {
+    const opener = await chrome.tabs.get(tab.openerTabId);
+    if (CRM_LEAD_URL.test(opener.url || '')) {
+      const reply = await chrome.tabs.sendMessage(opener.id, { type: 'flx-current-lead-pax' });
+      const pax = reply && Number(reply.pax);
+      if (Number.isInteger(pax) && pax >= 1 && pax <= 9) await rememberPax(tab.id, pax);
+      return;
+    }
+    const map = await paxMap();
+    if (map[tab.openerTabId]) await rememberPax(tab.id, map[tab.openerTabId]);
+  } catch (_error) {
+    // opener gone / no FLE on it: no warning
+  }
+}
+chrome.tabs.onCreated.addListener((tab) => adoptLeadPax(tab));
+chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
+  if (info.url) adoptLeadPax(tab);
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'flx-search-lead-pax' || !sender || !sender.tab) return false;
+  paxMap().then((map) => sendResponse({ pax: map[sender.tab.id] || null }));
+  return true;
 });
 
 // ---------- after an install or update ----------

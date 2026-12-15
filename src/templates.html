@@ -70,6 +70,10 @@
   #status { color: var(--faint); font-size: 12.5px; min-height: 18px; margin-top: 14px; text-align: center; }
   #status.error { color: var(--danger); }
   .empty { text-align: center; color: var(--muted); padding: 26px 18px; }
+  /* Backup reminder (templates-backup.js) */
+  .backup { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--muted, #6b7785); background: transparent; }
+  .backup.due { color: #7a4b00; background: #fff4dd; border: 1px solid #f0c97a; }
+  .backup button { flex: none; }
 </style>
 <link rel="stylesheet" href="templates-emails.css">
 </head>
@@ -128,5 +132,6 @@
 <script src="email-templates-core.js"></script>
 <script src="templates.js"></script>
 <script src="templates-emails.js"></script>
+<script src="templates-backup.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // Lead page: a FlightConnections button at the end of the "1 Adult · Business class" line in Request
 // Details, showing FlightConnections' logo. It opens the route on flightconnections.com for the trip's airports only (no dates),
-// e.g. EWR → MAA opens /flights-from-ewr-to-maa. A round trip uses the way out; a multi-city
-// trip uses its first flight. Coloured like the other lead buttons: FlightConnections blue, or the
+// e.g. EWR → MAA opens the map with From EWR and To MAA; a city code opens its main airport (NYC → TYO
+// opens JFK → HND). A round trip uses the way out; a multi-city trip uses its first flight. Coloured like the other lead buttons: FlightConnections blue, or the
 // CRM's green when "Colored buttons" is off in the FLE menu (brand.css).
 (() => {
   'use strict';
@@ -38,10 +38,26 @@
     return best;
   }
 
+  // FlightConnections only has pages for airports, so a city code (NYC, TYO, LON...) goes to that
+  // city's main airport. Each was checked on flightconnections.com: the city code is a 404 there.
+  const MAIN_AIRPORT = {
+    NYC: 'JFK', WAS: 'IAD', CHI: 'ORD', DTT: 'DTW', QDF: 'DFW', QHO: 'IAH', ORL: 'MCO',
+    YTO: 'YYZ', YMQ: 'YUL', YEA: 'YEG', BUE: 'EZE', SAO: 'GRU', RIO: 'GIG', BHZ: 'CNF',
+    LON: 'LHR', PAR: 'CDG', MIL: 'MXP', ROM: 'FCO', STO: 'ARN', MOW: 'SVO', BUH: 'OTP',
+    REK: 'KEF', TCI: 'TFS', EAP: 'BSL', MMA: 'MMX',
+    TYO: 'HND', OSA: 'KIX', SPK: 'CTS', SEL: 'ICN', BJS: 'PEK', JKT: 'CGK',
+  };
+  const airport = (code) => MAIN_AIRPORT[code] || code;
+
   function routeUrl(request) {
     const match = ROUTE.exec(String(request.innerText || request.textContent).replace(/\s+/g, ' '));
-    if (!match || match[1] === match[2]) return null;
-    return { url: `https://www.flightconnections.com/flights-from-${match[1].toLowerCase()}-to-${match[2].toLowerCase()}`, from: match[1], to: match[2] };
+    if (!match) return null;
+    const from = airport(match[1]);
+    const to = airport(match[2]);
+    if (from === to) return null;
+    // The main map view (not the route page), with From filled by FlightConnections itself and To by
+    // FLE (flightconnections-fill.js), like picking both by hand.
+    return { url: `https://www.flightconnections.com/?iata=${from.toLowerCase()}&iata_des=${to.toLowerCase()}`, from, to };
   }
 
   // Line the icon's right edge up with the last date in the flight rows ("Sep 26").
@@ -62,6 +78,18 @@
     }
     const value = `${gap}px`;
     if (button.style.marginRight !== value) button.style.marginRight = value;
+    // Centre it on the passengers line's text (like the icons on the phone row).
+    const words = document.createRange();
+    const first = [...line.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim());
+    if (first) {
+      words.selectNodeContents(first);
+      const textBox = words.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      const current = parseFloat(button.style.marginTop) || 0;
+      const shift = Math.round(current + (textBox.top + textBox.height / 2) - (box.top + box.height / 2));
+      const top = `${Math.max(-12, Math.min(12, shift))}px`;
+      if (Math.abs(shift - current) >= 1 && button.style.marginTop !== top) button.style.marginTop = top;
+    }
   }
 
   function place() {

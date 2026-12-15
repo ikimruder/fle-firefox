@@ -419,6 +419,27 @@
     // Fill it in again, in case your name or the lead changed since it was picked.
     state.values = await leadValues();
     const filled = E.fillEmail(picked.template, state.values);
+    // A blank that can't be filled: the first click only warns; click again (within 8 s) to open it anyway.
+    const blanks = notesFor(filled);
+    const button = modal.querySelector('.flx-et-gmail');
+    if (blanks && button && button.getAttribute('data-flx-confirm') !== picked.template.id) {
+      button.setAttribute('data-flx-confirm', picked.template.id);
+      const label = button.querySelector('span');
+      if (label) label.textContent = 'OPEN ANYWAY';
+      toast(`${blanks}. Click OPEN ANYWAY to use it as is.`, true);
+      setTimeout(() => {
+        if (button.getAttribute('data-flx-confirm') === picked.template.id) {
+          button.removeAttribute('data-flx-confirm');
+          if (label) label.textContent = 'OPEN IN GMAIL';
+        }
+      }, 8000);
+      return;
+    }
+    if (button) {
+      button.removeAttribute('data-flx-confirm');
+      const label = button.querySelector('span');
+      if (label) label.textContent = 'OPEN IN GMAIL';
+    }
     const html = E.sanitize(filled.html);
     const text = E.htmlToText(html);
     const to = recipients(modal);

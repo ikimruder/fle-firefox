@@ -99,3 +99,35 @@ button[data-flx-pax-many] svg[data-flx-pax-red] * {
   letter-spacing: 0 !important;
 }
 #flx-gds-panel button[data-flx-gds-kind="avail"] { padding: 0 10px !important; font-size: 12px !important; }
+
+/* Copied, but something to check (passenger count / dates / directions): amber. */
+#flx-gds-toast.flx-gds-warn {
+  background: #8a5a00 !important;
+}
+
+/* Directions FLE couldn't confirm: city-pair buttons + this note. */
+[data-flx-gds-kind="note"] {
+  align-self: center !important;
+  color: #8a5a00 !important;
+  font: 600 11px/1 Arial, Helvetica, sans-serif !important;
+  white-space: nowrap !important;
+}
+#flx-gds-panel [data-flx-gds-kind="note"] { padding-right: 6px !important; }
+
+/* Flights that don't connect / dates going backwards: the button shows why on hover and refuses to copy. */
+[data-flx-gds-problem] {
+  opacity: 0.6 !important;
+}
+
+/* Matrix results list: the OB / IB row inside an expanded result. */
+.detail-container > [data-flx-gds-row="matrix"] {
+  justify-content: flex-end !important;
+  margin: 8px 16px 0 !important;
+}
+
+/* Basis: OB / IB right after Get *I. */
+[data-flx-basis-ways] {
+  display: inline-flex !important;
+  margin: 0 0 0 10px !important;
+  vertical-align: middle !important;
+}

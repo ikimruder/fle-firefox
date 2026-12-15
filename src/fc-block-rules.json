@@ -1,0 +1,105 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "compare-static.flightconnections.com",
+        "compare.flightconnections.com",
+        "compare-images.flightconnections.com",
+        "clicktripz.com"
+      ],
+      "initiatorDomains": [
+        "flightconnections.com"
+      ],
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "sub_frame",
+        "image",
+        "stylesheet",
+        "ping",
+        "other"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "pub.network",
+        "freestar.io",
+        "freestar.com",
+        "googlesyndication.com",
+        "doubleclick.net",
+        "googletagservices.com",
+        "adservice.google.com",
+        "amazon-adsystem.com",
+        "primis.tech",
+        "sekindo.com",
+        "html-load.cc",
+        "content-settings.com",
+        "site-config.com",
+        "cdn-vitals.com",
+        "ad-delivery.net",
+        "optimise.net",
+        "criteo.com",
+        "criteo.net",
+        "adnxs.com",
+        "rubiconproject.com",
+        "pubmatic.com",
+        "openx.net",
+        "3lift.com",
+        "casalemedia.com",
+        "indexww.com",
+        "media.net",
+        "smartadserver.com",
+        "seedtag.com",
+        "kargo.com",
+        "yieldmo.com",
+        "lijit.com",
+        "adsrvr.org",
+        "rlcdn.com",
+        "id5-sync.com",
+        "crwdcntrl.net",
+        "hadronid.net",
+        "rapidedge.io",
+        "durationmedia.net",
+        "wurflcloud.com",
+        "fastclick.net",
+        "t13.io",
+        "ingage.tech",
+        "postrelease.com",
+        "liadm.com",
+        "a-mx.com",
+        "blismedia.com",
+        "mediagotechnology.com",
+        "admanmedia.com",
+        "adsafeprotected.com",
+        "moatads.com",
+        "doubleverify.com"
+      ],
+      "initiatorDomains": [
+        "flightconnections.com"
+      ],
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "sub_frame",
+        "image",
+        "stylesheet",
+        "media",
+        "ping",
+        "websocket",
+        "other"
+      ]
+    }
+  }
+]

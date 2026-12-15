@@ -9,12 +9,14 @@
     featBasisReq: true,
     featReadAloud: true,
     featLeadInNewTab: true,
+    featClientTime: true,
   });
   const KEYS = Object.freeze({
     brandColours: 'featBrandColours',
     basisReq: 'featBasisReq',
     readAloud: 'featReadAloud',
     leadInNewTab: 'featLeadInNewTab',
+    clientTime: 'featClientTime',
   });
 
   if (typeof window === 'undefined') {

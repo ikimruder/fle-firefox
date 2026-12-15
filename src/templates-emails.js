@@ -930,7 +930,9 @@
       showStatus('That file isn’t an FLE email templates file.', true);
       return;
     }
-    const incoming = data && data.fle === 'email-templates' && Array.isArray(data.templates) ? data.templates : null;
+    // A backup file ("Back up now") holds both kinds: this tab takes the emails.
+    const incoming = data && data.fle === 'email-templates' && Array.isArray(data.templates) ? data.templates
+      : data && data.fle === 'backup' && Array.isArray(data.emails) ? data.emails : null;
     if (!incoming) {
       showStatus(data && data.fle === 'text-templates' ? 'That’s a text templates file. Import it on the Texts tab.' : 'That file isn’t an FLE email templates file.', true);
       return;

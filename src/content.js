@@ -364,8 +364,10 @@
       try {
         const url = button.build(core, parsed.value);
         const valid = typeof url === 'string' && button.allowedUrl(new URL(url));
+        const pax = parsed.value && parsed.value.passengers;
+        const seats = pax ? (pax.adults || 0) + (pax.children || 0) + (pax.infantsInSeat || 0) : null;
         results[button.id] = valid
-          ? { ok: true, url, title: titles(button.site).ready }
+          ? { ok: true, url, title: titles(button.site).ready, seats }
           : { ok: false, title: titles(button.site).invalidSearch };
       } catch (error) {
         results[button.id] = { ok: false, title: safeFailureTitle(error, button.site) };
@@ -456,6 +458,31 @@
 
     function evaluateRequest(requestElement) {
       return resolveSearches(currentCore(), readRequestDetails(requestElement), new Date());
+    }
+
+    // The lead's passenger count, for searches opened from this lead (background.js asks when a tab
+    // opens from here), so *I and OB / IB can warn when the search has a different number.
+    try {
+      const runtime = root && root.chrome && root.chrome.runtime && root.chrome.runtime.id ? root.chrome.runtime : null;
+      if (runtime && runtime.onMessage && documentObject) {
+        runtime.onMessage.addListener((message, _sender, sendResponse) => {
+          if (!message || message.type !== 'flx-current-lead-pax') return false;
+          let seats = null;
+          try {
+            if (LEAD_PATH_PATTERN.test(currentPathname())) {
+              const requestElement = findRequestDetails(documentObject, view);
+              const any = requestElement && Object.values(evaluateRequest(requestElement)).find((r) => r && r.ok && Number.isInteger(r.seats));
+              if (any) seats = any.seats;
+            }
+          } catch (_error) {
+            seats = null;
+          }
+          sendResponse({ pax: seats });
+          return false;
+        });
+      }
+    } catch (_error) {
+      // extension reloaded / tests
     }
 
     function openSearch(url) {

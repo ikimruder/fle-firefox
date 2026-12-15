@@ -1,0 +1,33 @@
+/* flightconnections.com: no ads, no ad boxes, no "Remove ads" / "Adblocker detected" boxes, no newsletter
+   pop-up, no "Traveling to …?" hotels dialog. The ad networks themselves are blocked in fc-block-rules.json.
+   The site forces its ad boxes on with !important (e.g. ".free .display-box#flc"), so every selector here
+   gets :not(#fle-none) for extra weight (it matches everything, as no element has that id). */
+[id^="flightconnections_"]:not(#fle-none),
+[data-freestar-ad]:not(#fle-none),
+#FreeStarVideoAdContainer:not(#fle-none),
+#freestar-video-parent:not(#fle-none),
+#primisPlayerContainerDiv:not(#fle-none),
+.primisslate:not(#fle-none),
+#flc:not(#fle-none),
+.display-box:not(#fle-none),
+.display-box-2:not(#fle-none),
+.display-box-first-click:not(#fle-none),
+.route-display-box:not(#fle-none),
+.route-display-box-container:not(#fle-none),
+.flc-text-blocked:not(#fle-none),
+.flc-text-blocked-route:not(#fle-none),
+.waldo-container-in-content:not(#fle-none),
+.waldo-footer:not(#fle-none),
+.waldo-footer-container:not(#fle-none),
+.join-flc-skyscraper:not(#fle-none),
+.dates-skyscraper:not(#fle-none),
+.email-box:not(#fle-none),
+.email-box-container:not(#fle-none),
+ins.adsbygoogle:not(#fle-none),
+[id^="google_ads_iframe"]:not(#fle-none),
+iframe[src*="googlesyndication.com"]:not(#fle-none),
+iframe[src*="doubleclick.net"]:not(#fle-none),
+iframe[src*="amazon-adsystem.com"]:not(#fle-none),
+.hotels-banner:not(#fle-none) {
+  display: none !important;
+}

@@ -326,6 +326,123 @@
     return `${flights[0].origin}-${flights[flights.length - 1].dest}`;
   }
 
+  // ---------- directions (OB / IB) with failsafes ----------
+  // 1. The site's own grouping (Matrix's direction headers / JSON slices, Kayak legs, Google slices,
+  //    Basis headings) decides which flights go together.
+  // 2. The turnaround point (the airport farthest from where the trip starts) is the backup when a
+  //    site gives no grouping, and the check when it does: a round trip whose outbound ends far
+  //    short of the turnaround is flagged.
+  // 3. Every direction's flights must connect (same airport, or one in the same city) and move
+  //    forward in time; otherwise nothing is copied.
+
+  function distanceKm(a, b, coords) {
+    const p = coords && coords[a];
+    const q = coords && coords[b];
+    if (!p || !q) return null;
+    const rad = Math.PI / 180;
+    const dLat = (q[0] - p[0]) * rad;
+    const dLon = (q[1] - p[1]) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  // Index of the first flight heading back (after the farthest airport), or -1 if unknown / no way back.
+  function turnaroundIndex(segments, coords) {
+    if (!segments || segments.length < 2) return -1;
+    const start = segments[0].origin;
+    let best = -1;
+    let split = -1;
+    for (let i = 0; i < segments.length; i += 1) {
+      const toDest = distanceKm(start, segments[i].dest, coords);
+      if (toDest === null) return -1;
+      if (toDest > best) {
+        best = toDest;
+        split = i + 1;
+      }
+      if (i > 0 && segments[i].origin !== segments[i - 1].dest) {
+        const toOrigin = distanceKm(start, segments[i].origin, coords);
+        if (toOrigin !== null && toOrigin > best) {
+          best = toOrigin;
+          split = i;
+        }
+      }
+    }
+    return split > 0 && split < segments.length ? split : -1;
+  }
+
+  const SAME_CITY_KM = 100; // e.g. LGA → JFK, LHR → LGW inside one direction
+
+  function flightName(seg) {
+    return `${seg.carrier || ''}${seg.flight || ''} ${seg.origin}→${seg.dest}`.trim();
+  }
+
+  // { groups, labels, titles, flagged, problem }: problem = why nothing may be copied (or null);
+  // flagged = the turnaround check disagrees with the site (city-pair labels + "check this one").
+  function directions(itinerary, coords) {
+    const segments = (itinerary && itinerary.segments) || [];
+    if (!segments.length) return { groups: [], labels: [], titles: [], flagged: false, problem: 'No flights found.' };
+    const known = segments.every((seg) => Number.isInteger(seg.journey));
+    let groups;
+    if (known) groups = journeys(itinerary);
+    else {
+      const split = turnaroundIndex(segments, coords);
+      groups = split > 0 ? [segments.slice(0, split), segments.slice(split)] : [segments.slice()];
+    }
+
+    let problem = null;
+    for (const group of groups) {
+      for (let i = 1; i < group.length && !problem; i += 1) {
+        const prev = group[i - 1];
+        const seg = group[i];
+        if (seg.origin !== prev.dest) {
+          const km = distanceKm(prev.dest, seg.origin, coords);
+          if (km === null || km > SAME_CITY_KM) problem = `The flights don’t connect (${prev.dest} → ${seg.origin}). Check the itinerary.`;
+        }
+        const wait = clockMinutes(seg.departure) - clockMinutes(prev.arrival);
+        if (!problem && Number.isFinite(wait) && wait < -60) problem = `The dates go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
+      }
+    }
+    for (let g = 1; g < groups.length && !problem; g += 1) {
+      const a = parseDate(groups[g - 1][0].departure);
+      const b = parseDate(groups[g][0].departure);
+      if (a && b && dayNumber(b) < dayNumber(a)) problem = 'The return leaves before the way out. Check the itinerary.';
+    }
+
+    let flagged = false;
+    if (known && groups.length === 2 && !problem) {
+      const start = segments[0].origin;
+      const outEnd = groups[0][groups[0].length - 1].dest;
+      let far = 0;
+      for (const seg of segments) far = Math.max(far, distanceKm(start, seg.dest, coords) || 0, distanceKm(start, seg.origin, coords) || 0);
+      const reached = distanceKm(start, outEnd, coords);
+      if (reached !== null && far > 0 && reached < far * 0.5) flagged = true;
+    }
+
+    const pairs = groups.map(journeyLabel);
+    let labels;
+    if (flagged || groups.length > 2) labels = pairs;
+    else labels = groups.length === 2 ? ['OB', 'IB'] : ['OB'];
+    const titles = groups.map((group, index) => {
+      const date = parseDate(group[0].departure);
+      return `${labels[index]} (${pairs[index]}${date ? ` · ${sabreDate(date)}` : ''}): ${group.map(flightName).join(', ')}`;
+    });
+    return { groups, labels, titles, flagged, problem };
+  }
+
+  // Dates in the past, or more than a year away (airlines sell about 11 months ahead): likely a mistake.
+  function dateWarning(itinerary, today) {
+    const now = today instanceof Date ? today : new Date();
+    const todayNumber = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    for (const seg of (itinerary && itinerary.segments) || []) {
+      const date = parseDate(seg.departure);
+      if (!date) continue;
+      const n = dayNumber(date);
+      if (n < todayNumber) return `${flightName(seg)} on ${sabreDate(date)} is in the past.`;
+      if (n > todayNumber + 366) return `${flightName(seg)} on ${sabreDate(date)} ${date.y} is more than a year away.`;
+    }
+    return null;
+  }
+
   // ---------- ITA Matrix "Copy itinerary as JSON" -> itinerary ----------
 
   function fromMatrix(json) {
@@ -615,6 +732,11 @@
       starts.push({ index: m.index, origin: m[1], dest: m[2] });
     }
     if (!starts.length) throw new Error('No flights in the Basis itinerary');
+    // Basis's direction headings ("Mombasa (MBA) to Dubai (DXB) on Fri, Jan 1"): which way each flight goes.
+    const headings = [];
+    const HEADING = /\(([A-Z]{3})\)\s*to\s*[^()\n]{0,80}?\(([A-Z]{3})\)\s*on\b/g;
+    for (let m = HEADING.exec(source); m; m = HEADING.exec(source)) headings.push(m.index);
+    const journeyAt = (index) => (headings.length ? headings.filter((h) => h < index).length - 1 : null);
 
     const segments = starts.map((start, i) => {
       const chunk = source.slice(start.index, i + 1 < starts.length ? starts[i + 1].index : source.length);
@@ -656,8 +778,11 @@
         operator,
         codeshare: false,
         mealCode: '',
+        journey: journeyAt(start.index),
       };
     });
+    // Headings only count when every flight sits under one; otherwise the turnaround decides.
+    if (segments.some((seg) => !Number.isInteger(seg.journey) || seg.journey < 0)) for (const seg of segments) delete seg.journey;
     return { seats: (options && options.seats) || basisSeats(options && options.pageText), segments };
   }
 
@@ -675,6 +800,9 @@
     journeys,
     formatAvailability,
     journeyLabel,
+    directions,
+    turnaroundIndex,
+    dateWarning,
     fromMatrix,
     fromKayak,
     kayakSeatsFromUrl,

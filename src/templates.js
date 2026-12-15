@@ -310,6 +310,11 @@ async function importTemplates(file) {
     showStatus('That file isn’t an FLE templates file.', true);
     return;
   }
+  // A backup file ("Back up now") holds both kinds: this tab takes the texts.
+  if (data && data.fle === 'backup' && Array.isArray(data.texts)) {
+    await importItems(data.texts);
+    return;
+  }
   if (!(data && data.fle === 'text-templates' && Array.isArray(data.templates))) {
     showStatus('That file isn’t an FLE templates file.', true);
     return;
