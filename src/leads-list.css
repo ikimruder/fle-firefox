@@ -44,3 +44,7 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
   color: #b4400f !important;
   box-shadow: inset 0 0 0 1px #f0a37a !important;
 }
+
+/* "PQ not sent" failsafe: hide miscategorised rows, and a small notice above the table */
+tr[data-flx-wrongpq], [role="row"][data-flx-wrongpq] { display: none !important; }
+.flx-pq-guard { margin: 10px 14px; padding: 8px 12px; border-radius: 8px; background: #fbe9e7; color: #9b3b2e; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; border: 1px solid #f3c9c0; }

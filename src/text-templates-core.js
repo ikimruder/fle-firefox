@@ -83,8 +83,10 @@
       }
     }
     pieces.push(chain.join(' → '));
-    const last = legs[legs.length - 1];
-    return { route: pieces.join(', '), from: city(first.origin), to: city(last.dest) };
+    // "to city" is always the first segment's destination: for a multi-city (PDX→JRO, ZNZ→SEA)
+    // it's JRO, not the last airport (Dean saw it default to Seattle); a round trip already
+    // uses first.dest above, and a one-way has a single segment, so first.dest is its destination.
+    return { route: pieces.join(', '), from: city(first.origin), to: city(first.dest) };
   }
 
   function passengersText(passengers) {

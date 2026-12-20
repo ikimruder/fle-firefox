@@ -7,7 +7,7 @@
   if (window.__flxGdsUi) return;
   window.__flxGdsUi = true;
 
-  const G = globalThis.FlyGds;
+  const G = window.FlyGds;
   const IS_MATRIX = /(^|\.)matrix\.itasoftware\.com$/.test(location.hostname);
   const IS_KAYAK = /(^|\.)kayak\.com$/.test(location.hostname);
   const IS_GOOGLE = location.hostname === 'www.google.com';
@@ -145,10 +145,11 @@
   // Each copies a Sabre availability entry for that direction's flights, e.g.
   // 124DECPHXEDI943APHL-278¥AA¥AA, so you can search them with live availability.
   // Directions come from the site's own grouping, checked against the turnaround point
-  // (gds-format.js directions()): if they disagree the buttons show city pairs and "check this one";
-  // flights that don't connect or dates that go backwards are never copied.
+  // (gds-format.js directions()): if they disagree the buttons show city pairs and "check this one".
+  // Times are read in each airport's own time zone, so a trip across zones or the date line isn't
+  // misread as backwards; anything still off is copied with a warning, never blocked.
 
-  const COORDS = globalThis.FlyAirportCoords || globalThis.FlyAirportCoords || null;
+  const COORDS = globalThis.FlyAirportCoords || window.FlyAirportCoords || null;
   const directionsOf = (itinerary) => G.directions(itinerary, COORDS);
 
   // The lead's passenger count, when this search was opened from a lead (background.js remembers it).
@@ -182,13 +183,18 @@
     try {
       const itinerary = await getItinerary();
       const ways = directionsOf(itinerary);
-      if (ways.problem) throw userError(ways.problem);
       const flights = ways.groups[index];
       if (!flights || ways.labels[index] !== label) throw userError('This itinerary changed. Try again.');
       await writeClipboard(G.formatAvailability(flights));
+      // The copy always goes through. A real snag — flights that don't connect, times that still run
+      // backwards after the time-zone check, a passenger or date oddity, or a direction FLE couldn't
+      // confirm — rides along as a warning so the agent can check, instead of blocking the copy.
+      const notes = [];
+      if (ways.problem) notes.push(ways.problem);
       const warning = await copyWarning(itinerary);
-      if (warning) toast(`${label} copied · ${warning}`, 'warn');
-      else if (ways.flagged) toast(`${label} copied · check this one`, 'warn');
+      if (warning) notes.push(warning);
+      else if (ways.flagged && !ways.problem) notes.push('check this one');
+      if (notes.length) toast(`${label} copied · ${notes.join(' · ')}`, 'warn');
       else toast(`${label} copied`);
       return true;
     } catch (error) {
@@ -334,7 +340,7 @@
     segments.forEach((seg, i) => {
       const next = segments[i + 1];
       if (next && next.journey === seg.journey && Number.isFinite(next.waitBefore)) seg.arrival = iso(at(next.departure) - next.waitBefore * 60000);
-      else if (Number.isFinite(seg.duration)) seg.arrival = iso(at(seg.departure) + seg.duration * 60000);
+      else if (Number.isFinite(seg.duration)) seg.arrival = G.arrivalIso(seg.departure, seg.origin, seg.dest, seg.duration);
       else seg.arrival = seg.departure;
     });
     const pax = (search && search.pax) || {};

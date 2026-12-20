@@ -284,6 +284,61 @@
     return date && time ? dayNumber(date) * 1440 + time.h * 60 + time.min : null;
   }
 
+  // The time zone's offset from UTC (minutes) at a given moment — DST-aware, via the browser's own
+  // zone data. Returns null when the zone is unknown.
+  function zoneOffsetMin(zone, at) {
+    if (!zone) return null;
+    try {
+      const dtf = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const p = {};
+      for (const part of dtf.formatToParts(at)) p[part.type] = part.value;
+      const hour = p.hour === '24' ? 0 : +p.hour;
+      const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, hour, +p.minute, +p.second);
+      return Math.round((asUtc - at.getTime()) / 60000);
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  // An airport's offset from UTC (minutes) at a given local time; 0 when the zone is unknown.
+  function localOffset(airport, iso) {
+    const zone = airport && globalThis.FlAirportTz ? globalThis.FlAirportTz.zone(airport) : '';
+    const date = parseDate(iso);
+    const time = parseTime(iso);
+    if (!zone || !date || !time) return 0;
+    return zoneOffsetMin(zone, new Date(Date.UTC(date.y, date.m - 1, date.d, time.h, time.min))) || 0;
+  }
+
+  // The local arrival time (ISO, no zone) for a flight of a known duration, honoring both airports'
+  // time zones. This is what gets the date right across the date line: MNL 22:15 + 12h55m arrives
+  // LAX 19:10 the SAME day, not the next, because MNL is UTC+8 and LAX is UTC-8. When the
+  // destination's zone is unknown it falls back to departure-local + duration (the old behaviour).
+  function arrivalIso(departureIso, origin, dest, durationMin) {
+    const d = parseDate(departureIso);
+    const t = parseTime(departureIso);
+    if (!d || !t || !Number.isFinite(durationMin)) return departureIso;
+    const depLocalMs = Date.UTC(d.y, d.m - 1, d.d, t.h, t.min);
+    const arrUtcMs = depLocalMs - localOffset(origin, departureIso) * 60000 + durationMin * 60000;
+    const destZone = dest && globalThis.FlAirportTz ? globalThis.FlAirportTz.zone(dest) : '';
+    const destOff = destZone ? zoneOffsetMin(destZone, new Date(arrUtcMs)) || 0 : localOffset(origin, departureIso);
+    return new Date(arrUtcMs + destOff * 60000).toISOString().slice(0, 16);
+  }
+
+  // A flight's local time turned into a real moment (epoch minutes), using the airport's time zone.
+  // This is what makes a trip across time zones or the date line read correctly: e.g. MNL 22:15 →
+  // LAX 19:10 looks backwards on the clock but is a 12h55m flight once both are real moments.
+  // Unknown airport: the local time is used as-is (same as before), which is right for two flights
+  // meeting at the same airport (the usual connection) since they share one zone.
+  function utcMinutes(iso, airport) {
+    const date = parseDate(iso);
+    const time = parseTime(iso);
+    if (!date || !time) return null;
+    const base = Date.UTC(date.y, date.m - 1, date.d, time.h, time.min);
+    const zone = airport && globalThis.FlAirportTz ? globalThis.FlAirportTz.zone(airport) : '';
+    const off = zone ? zoneOffsetMin(zone, new Date(base)) : 0;
+    return Math.round(base / 60000) - (off || 0);
+  }
+
   // The itinerary's directions (out, back, or each multi-city leg), as lists of flights.
   function journeys(itinerary) {
     const segments = (itinerary && itinerary.segments) || [];
@@ -294,7 +349,7 @@
       let starts = !prev;
       if (prev && known) starts = seg.journey !== prev.journey;
       else if (prev) {
-        const wait = clockMinutes(seg.departure) - clockMinutes(prev.arrival);
+        const wait = utcMinutes(seg.departure, seg.origin) - utcMinutes(prev.arrival, prev.dest);
         starts = seg.origin !== prev.dest || !(wait >= 0 && wait < 24 * 60);
       }
       if (starts) groups.push([]);
@@ -312,7 +367,7 @@
     for (let i = 1; i < flights.length; i += 1) {
       const airport = flights[i].origin;
       if (!airport || airport === first.origin || airport === last.dest || stops.some((s) => s.airport === airport)) continue;
-      const wait = clockMinutes(flights[i].departure) - clockMinutes(flights[i - 1].arrival);
+      const wait = utcMinutes(flights[i].departure, flights[i].origin) - utcMinutes(flights[i - 1].arrival, flights[i - 1].dest);
       stops.push({ airport, wait: Number.isFinite(wait) && wait >= 0 ? wait : null });
     }
     if (stops.length) {
@@ -398,8 +453,8 @@
           const km = distanceKm(prev.dest, seg.origin, coords);
           if (km === null || km > SAME_CITY_KM) problem = `The flights don’t connect (${prev.dest} → ${seg.origin}). Check the itinerary.`;
         }
-        const wait = clockMinutes(seg.departure) - clockMinutes(prev.arrival);
-        if (!problem && Number.isFinite(wait) && wait < -60) problem = `The dates go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
+        const wait = utcMinutes(seg.departure, seg.origin) - utcMinutes(prev.arrival, prev.dest);
+        if (!problem && Number.isFinite(wait) && wait < -60) problem = `The times go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
       }
     }
     for (let g = 1; g < groups.length && !problem; g += 1) {
@@ -803,6 +858,8 @@
     directions,
     turnaroundIndex,
     dateWarning,
+    arrivalIso,
+    localOffset,
     fromMatrix,
     fromKayak,
     kayakSeatsFromUrl,

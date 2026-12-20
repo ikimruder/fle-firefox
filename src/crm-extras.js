@@ -26,6 +26,7 @@
   const LIST_PATH = /^\/leads\/?$/;
   const STARTED_KEY = '__flyCrmExtrasV1__';
   const LEAD_ID_ATTR = 'data-flx-lead-id';
+  const PQ_ID_ATTR = 'data-flx-pq-id';
   const REACHED_ATTR = 'data-flx-reached';
   const HIGHLIGHT_NAME = 'flx-comment-links';
   const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
@@ -107,6 +108,41 @@
       }
     }
     return null;
+  }
+
+  // Every "PQ ID 913489" on the Price Quotes page: the number element next to each "PQ ID" label.
+  function findPqIdValues(view) {
+    const documentObject = view.document;
+    if (!documentObject.body) return [];
+    const found = [];
+    const seen = new Set();
+    const walker = textWalker(documentObject, documentObject.body);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!/^pq\s*id:?$/i.test(normalized(node.nodeValue))) continue;
+      const label = node.parentElement;
+      if (!label || !isShown(view, label)) continue;
+      const labelRect = label.getBoundingClientRect();
+      let scope = label.parentElement;
+      let picked = null;
+      for (let depth = 0; scope && depth < 4 && !picked; depth += 1, scope = scope.parentElement) {
+        for (const element of scope.querySelectorAll('*')) {
+          if (element.childElementCount || element === label || seen.has(element)) continue;
+          const text = normalized(element.textContent);
+          if (!/^\d{4,10}$/.test(text) || !isShown(view, element)) continue;
+          const rect = element.getBoundingClientRect();
+          const middle = rect.top + rect.height / 2;
+          if (middle >= labelRect.top - 6 && middle <= labelRect.bottom + 6 && rect.left >= labelRect.left) {
+            picked = { element, id: text };
+            break;
+          }
+        }
+      }
+      if (picked) {
+        seen.add(picked.element);
+        found.push(picked);
+      }
+    }
+    return found;
   }
 
   // The Comments box: from the "Comments" heading up to the block that also holds the message box.
@@ -245,6 +281,23 @@
       }
     }
 
+    function markPqIds(onLead) {
+      const found = onLead ? findPqIdValues(root) : [];
+      const wanted = new Map(found.map((f) => [f.element, f.id]));
+      for (const element of documentObject.querySelectorAll(`[${PQ_ID_ATTR}]`)) {
+        if (!wanted.has(element)) {
+          element.removeAttribute(PQ_ID_ATTR);
+          if (element.getAttribute('title') === 'Click to copy this PQ ID') element.removeAttribute('title');
+        }
+      }
+      for (const [element, id] of wanted) {
+        if (element.getAttribute(PQ_ID_ATTR) !== id) {
+          element.setAttribute(PQ_ID_ATTR, id);
+          element.setAttribute('title', 'Click to copy this PQ ID');
+        }
+      }
+    }
+
     function scanLinks(onLead) {
       const area = onLead ? findCommentsArea(root) : null;
       const next = [];
@@ -306,6 +359,7 @@
       const path = root.location.pathname;
       const onLead = LEAD_PATH.test(path);
       markLeadId(onLead);
+      markPqIds(onLead);
       scanLinks(onLead);
       markReached(LIST_PATH.test(path));
     }
@@ -348,6 +402,17 @@
         event.stopPropagation();
         const link = `${root.location.origin}/leads/${idElement.getAttribute(LEAD_ID_ATTR)}`;
         copyText(link).then((ok) => toast(ok ? 'Copied lead link' : 'Couldn’t copy the link'));
+        return;
+      }
+
+      // PQ ID: copy "PQ" + the id (e.g. PQ913489).
+      const pqElement = LEAD_PATH.test(path) && target.closest(`[${PQ_ID_ATTR}]`);
+      if (pqElement) {
+        const selection = root.getSelection && root.getSelection();
+        if (selection && !selection.isCollapsed && normalized(selection.toString())) return;
+        event.preventDefault();
+        event.stopPropagation();
+        copyText(`PQ${pqElement.getAttribute(PQ_ID_ATTR)}`).then((ok) => toast(ok ? 'Copied PQ ID' : 'Couldn’t copy the PQ ID'));
         return;
       }
 

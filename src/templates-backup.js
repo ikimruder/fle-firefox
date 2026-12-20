@@ -1,10 +1,12 @@
 // Templates page: back up text AND email templates to one file, and a reminder when the last backup
 // is more than 14 days old (removing FLE, or a new computer, would otherwise lose them).
 // The file can be brought back with Import on either tab (each tab takes its own kind).
+// When your templates are synced to your Google Drive (FLE 1.4), there's no reminder: the box
+// says when they last synced, with "Sync now".
 (() => {
   'use strict';
-  const T = globalThis.FlTextTemplatesCore;
-  const E = globalThis.FlEmailTemplatesCore;
+  const T = window.FlTextTemplatesCore;
+  const E = window.FlEmailTemplatesCore;
   const LAST = 'flxLastBackup';
   const STALE_DAYS = 14;
 
@@ -22,8 +24,14 @@
     return { texts, emails };
   }
 
-  function ago(at) {
+  function ago(at, minutes) {
     if (!at) return 'never';
+    if (minutes) {
+      const min = Math.round((Date.now() - at) / 60000);
+      if (min < 1) return 'just now';
+      if (min < 60) return `${min} min ago`;
+      if (min < 1440) return `${Math.round(min / 60)} h ago`;
+    }
     const days = Math.floor((Date.now() - at) / 86400000);
     return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
   }
@@ -59,15 +67,43 @@
       (header || document.body.firstElementChild).after(box);
     }
     const { texts, emails } = await collect();
-    const stored = await chrome.storage.local.get(LAST);
+    const stored = await chrome.storage.local.get([LAST, 'flxSyncStatus']);
     const last = stored[LAST] || 0;
-    const stale = (texts.length || emails.length) && Date.now() - last > STALE_DAYS * 86400000;
+    const sync = stored.flxSyncStatus || null;
+    const synced = sync && sync.state === 'ok';
+    const stale = !synced && (texts.length || emails.length) && Date.now() - last > STALE_DAYS * 86400000;
     box.classList.toggle('due', Boolean(stale));
     box.textContent = '';
     const text = document.createElement('span');
-    text.textContent = message || (stale
-      ? `Back up your templates: removing FLE or moving to a new computer would lose them. Last backup: ${ago(last)}.`
-      : `Last backup of your templates: ${ago(last)}.`);
+    text.id = 'syncText';
+    if (message) text.textContent = message;
+    else if (synced) text.textContent = `Your templates are synced to your Google Drive (${ago(sync.at, true)}): they follow you to any computer you sign in on.`;
+    else {
+      text.textContent = stale
+        ? `Back up your templates: removing FLE or moving to a new computer would lose them. Last backup: ${ago(last)}.`
+        : `Last backup of your templates: ${ago(last)}.`;
+      if (sync && sync.text) text.textContent += ` ${sync.text}`;
+    }
+    const buttons = document.createElement('span');
+    buttons.style.cssText = 'display:inline-flex;gap:6px;flex:none';
+    if (sync && sync.state !== 'off') {
+      const now = document.createElement('button');
+      now.type = 'button';
+      now.className = 'small';
+      now.id = 'syncNow';
+      now.textContent = 'Sync now';
+      now.addEventListener('click', () => {
+        box.dataset.busy = '1';
+        now.disabled = true;
+        now.textContent = 'Syncing…';
+        chrome.runtime.sendMessage({ type: 'flx-sync-now' }, () => {
+          void chrome.runtime.lastError;
+          delete box.dataset.busy;
+          render().catch(() => null);
+        });
+      });
+      buttons.append(now);
+    }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'small';
@@ -75,7 +111,8 @@
     button.textContent = 'Back up now';
     button.title = 'Save all your text and email templates to one file (bring them back with Import)';
     button.addEventListener('click', () => backUp().catch(() => render('Couldn’t save the backup. Try again.')));
-    box.append(text, button);
+    buttons.append(button);
+    box.append(text, buttons);
   }
 
   render().catch(() => null);

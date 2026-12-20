@@ -5,8 +5,8 @@
 //  - Lead page: an "Add to blast" chip next to the Lead ID.
 (() => {
   'use strict';
-  if (globalThis.FlBlastList) return;
-  const B = globalThis.FlBlastCore;
+  if (window.FlBlastList) return;
+  const B = window.FlBlastCore;
   if (!B) return;
 
   const LIST_PATH = /^\/leads\/?$/;
@@ -52,7 +52,7 @@
   function idLinks() {
     return Array.from(document.querySelectorAll('a[href^="/leads/"]')).filter((anchor) => {
       const number = numberOf(anchor);
-      return number && clean(anchor.textContent) === number && !anchor.closest('.flx-blast-bar, .modal');
+      return number && clean(anchor.textContent) === number && !anchor.closest('.flx-blast-bar, .modal, #fle-later-pane');
     });
   }
 
@@ -138,7 +138,7 @@
     const first = links[0];
     if (!first) return null;
     const ownText = (cell) => clean(Array.from(cell.childNodes).filter((node) => !(node.nodeType === 1 && node.classList.contains('flx-blast-all'))).map((node) => node.textContent).join(' '));
-    const heads = Array.from(document.querySelectorAll('th, [role="columnheader"]')).filter((cell) => /^id$/i.test(ownText(cell)));
+    const heads = Array.from(document.querySelectorAll('th, [role="columnheader"]')).filter((cell) => !cell.closest('#fle-later-pane') && /^id$/i.test(ownText(cell)));
     if (!heads.length) return null;
     const table = first.closest('table');
     const sameTable = heads.find((cell) => table && cell.closest('table') === table);
@@ -333,5 +333,5 @@
   window.addEventListener('popstate', scheduleScan);
   loadPicked();
 
-  globalThis.FlBlastList = Object.freeze({ scan, addPage });
+  window.FlBlastList = Object.freeze({ scan, addPage });
 })();

@@ -77,7 +77,7 @@ window.__flxThemeOfTab = themeOfTab; // used by the tests
 
 
 // ---- Feature switches (all on until the user turns one off) ----
-const FEATURES = globalThis.FlFeatures.DEFAULTS;
+const FEATURES = window.FlFeatures.DEFAULTS;
 chrome.storage.sync.get(FEATURES, (values) => {
   for (const key of Object.keys(FEATURES)) {
     const box = document.getElementById(key);
@@ -91,6 +91,11 @@ chrome.storage.sync.get(FEATURES, (values) => {
 });
 
 // ---- Text templates page ----
+// Runs inside the lead's tab (sent there as code, so it must stand on its own).
+function leadPreviewInPage() {
+  return window.FlTextTemplates && window.FlTextTemplates.leadPreview ? window.FlTextTemplates.leadPreview() : null;
+}
+
 // Opened while you're on a lead: the page previews your templates with that lead's details.
 document.getElementById('openTemplates').addEventListener('click', async () => {
   let lead = null;
@@ -99,7 +104,7 @@ document.getElementById('openTemplates').addEventListener('click', async () => {
     if (tab && /^https:\/\/crm\.flyluxury\.com\/leads\/\d+/.test(tab.url || '')) {
       const [result] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => (globalThis.FlTextTemplates && globalThis.FlTextTemplates.leadPreview ? globalThis.FlTextTemplates.leadPreview() : null),
+        func: leadPreviewInPage,
       });
       lead = result && result.result ? result.result : null;
     }
@@ -109,6 +114,23 @@ document.getElementById('openTemplates').addEventListener('click', async () => {
   await chrome.storage.session.set({ flxTemplatesLead: lead ? Object.assign({ at: Date.now() }, lead) : null }).catch(() => null);
   chrome.runtime.openOptionsPage();
   window.close();
+});
+
+// Only for evan@flyluxury.com: the row is added here, never present for anyone else.
+chrome.storage.local.get('flxFleAccount', (stored) => {
+  const account = stored && stored.flxFleAccount;
+  if (!(account && String(account.email || '').toLowerCase() === 'evan@flyluxury.com')) return;
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'link-row';
+  row.id = 'openAdmin';
+  row.textContent = 'Admin access ›';
+  row.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('cp.html') });
+    window.close();
+  });
+  const templates = document.getElementById('openTemplates');
+  templates.parentNode.insertBefore(row, templates);
 });
 
 // ---- Blast email page ----
@@ -129,7 +151,7 @@ document.getElementById('report').addEventListener('click', () => {
 });
 
 // ---- *I booking classes ----
-const CLASS_DEFAULTS = globalThis.FlyGds.DEFAULT_SETTINGS;
+const CLASS_DEFAULTS = window.FlyGds.DEFAULT_SETTINGS;
 const saved = document.getElementById('saved');
 let timer = null;
 
@@ -150,3 +172,82 @@ chrome.storage.sync.get(CLASS_DEFAULTS, (values) => {
     });
   }
 });
+
+// ---- Fly Luxury account (FLE runs only when signed in with it) and template sync ----
+const account = document.getElementById('account');
+function ago(at) {
+  const min = Math.round((Date.now() - at) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+}
+function drawAccount(state, sync, note) {
+  account.hidden = false;
+  account.className = state.lock ? 'off' : '';
+  account.textContent = '';
+  if (state.lock) {
+    account.append(document.createTextNode(state.lock.text));
+    if (state.lock.reason === 'signin') {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'go';
+      go.textContent = 'Sign in with Google';
+      go.addEventListener('click', () => {
+        go.textContent = 'Signing in…';
+        chrome.runtime.sendMessage({ type: 'flx-signin' }, (reply) => {
+          void chrome.runtime.lastError;
+          if (reply && reply.ok) return load();
+          const why = reply && reply.reason === 'not-fly-luxury' ? `${reply.email || 'That account'} isn’t a Fly Luxury account.` : reply && reply.reason === 'cancelled' ? '' : 'Couldn’t sign in. Try again.';
+          load(why);
+        });
+      });
+      account.append(go);
+    }
+    if (note) {
+      const small = document.createElement('small');
+      small.textContent = note;
+      account.append(small);
+    }
+    return;
+  }
+  if (!state.account) {
+    account.hidden = true;
+    return;
+  }
+  const row = document.createElement('div');
+  row.className = 'row';
+  const who = document.createElement('span');
+  who.className = 'who';
+  who.textContent = state.account.email;
+  who.title = 'FLE is signed in with this Fly Luxury account';
+  const out = document.createElement('button');
+  out.type = 'button';
+  out.className = 'link';
+  out.textContent = 'Sign out';
+  out.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'flx-signout' }, () => { void chrome.runtime.lastError; load(); }));
+  row.append(who, out);
+  const line = document.createElement('div');
+  line.className = 'sync';
+  if (!sync) line.textContent = 'Templates: syncing…';
+  else if (sync.state === 'ok') line.textContent = `Templates synced to your Drive · ${ago(sync.at)}`;
+  else {
+    line.classList.add('warn');
+    line.textContent = sync.text || 'Templates aren’t synced right now.';
+  }
+  account.append(row, line);
+  if (state.update) {
+    const up = document.createElement('div');
+    up.className = 'sync warn';
+    up.textContent = `FLE ${state.update.latest} is out. Ask Evan for it.`;
+    account.append(up);
+  }
+}
+function load(note) {
+  chrome.runtime.sendMessage({ type: 'flx-guard-state' }, (state) => {
+    void chrome.runtime.lastError;
+    if (!state) return;
+    chrome.storage.local.get('flxSyncStatus', (stored) => drawAccount(state, stored.flxSyncStatus || null, note));
+  });
+}
+load();

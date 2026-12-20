@@ -4,8 +4,8 @@
 // Also runs the Texts / Emails tabs.
 (() => {
   'use strict';
-  const T = globalThis.FlTextTemplatesCore;
-  const E = globalThis.FlEmailTemplatesCore;
+  const T = window.FlTextTemplatesCore;
+  const E = window.FlEmailTemplatesCore;
   const S = E.STORAGE;
   const SAVE_DELAY_MS = 800;
   const LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label]));

@@ -1,5 +1,5 @@
 // Lead page: uses the empty space under the avatar. The status badge ("Assigned no PQ"…) and the
-// client's name are drawn 20 px higher and the email 10 px higher; the phone row and everything
+// client's name are drawn 14 px higher and the email 7 px higher; the phone row and everything
 // below stay exactly where they are. It's only a nudge of how they're drawn (position: relative),
 // so the CRM's layout doesn't change and the email is still clickable where it shows.
 // FLE's own icons (the speaker on the name's line…) are placed again right after.
@@ -12,8 +12,8 @@
 
   const LEAD = /^\/leads\/\d+\/?$/;
   const MARK = 'data-flx-nudge';
-  const UP_TOP = 20; // badge and name
-  const UP_EMAIL = 10;
+  const UP_TOP = 14; // badge and name
+  const UP_EMAIL = 7;
 
   const clean = (text) => String(text || '').replace(/\s+/g, ' ').trim();
   const textTop = (el) => {
@@ -66,18 +66,29 @@
     }) || null;
   }
 
-  // Would the badge, once higher, touch anything above it (the avatar, Custom email…)? 3 px of air.
+  // Does the element draw anything itself? Wrappers without a background (the avatar's box, a link
+  // around the pencil) are often taller than what shows, so only painted things count.
+  function painted(el) {
+    if (/^(IMG|SVG|CANVAS|VIDEO|PICTURE)$/i.test(el.tagName)) return true;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return 0; const v = m[1].split(/[ ,/]+/).filter(Boolean); return v.length > 3 ? parseFloat(v[3]) : 1; };
+    if (alpha(cs.backgroundColor) > 0 || cs.backgroundImage !== 'none') return true;
+    return ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(cs[`border${side}Width`]) > 0 && alpha(cs[`border${side}Color`]) > 0);
+  }
+
+  // Would the badge, once higher, touch anything drawn above it (the avatar, the pencil, Custom email…)? 3 px of air.
   function overlaps(badge) {
     const b = badge.getBoundingClientRect();
     const card = badge.parentElement && badge.parentElement.parentElement;
-    if (!card) return true;
-    for (const el of card.querySelectorAll('img, svg, button, a, [class*="avatar" i], [class*="symbol" i]')) {
-      if (badge.contains(el) || el.contains(badge) || el.closest('[id^="flx-"], [data-flx-name-actions], [data-flx-phone-actions]')) continue;
+    if (!card) return 'no card';
+    for (const el of card.querySelectorAll('*')) {
+      if (badge.contains(el) || el.contains(badge) || el.closest('[id^="flx-"], [data-flx-name-actions], [data-flx-phone-actions], [data-flx-nudge]')) continue;
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || r.top >= b.top) continue; // only things above the badge
-      if (r.left < b.right && r.right > b.left && r.bottom + 3 > b.top) return true;
+      if (r.left < b.right && r.right > b.left && r.bottom + 3 > b.top && painted(el)) return `touches ${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''}`;
     }
-    return false;
+    return '';
   }
 
   function nudge(el, up) {
@@ -91,6 +102,13 @@
     el.style.removeProperty('top');
   }
 
+  // Why the nudge was left out, once per reason, in the console ([FLE] lead nudge…).
+  let lastSkip = '';
+  function skip(reason) {
+    if (reason !== lastSkip) console.info(`[FLE] lead nudge skipped: ${reason}`);
+    lastSkip = reason;
+  }
+
   function tidy() {
     if (!LEAD.test(location.pathname)) return;
     // Already done (all three still on the page): nothing to do. A partial leftover (the CRM redrew
@@ -101,9 +119,9 @@
     const name = nameElement();
     const badge = name && badgeAbove(name);
     const email = name && emailUnder(name);
-    if (!badge || !email) return;
+    if (!badge || !email) return skip(!name ? 'no name' : !badge ? 'no badge above the name' : 'no email under the name');
     // Nothing that's already positioned on its own (the CRM's layout would be different from expected).
-    if ([badge, name, email].some((el) => getComputedStyle(el).position !== 'static')) return;
+    if ([badge, name, email].some((el) => getComputedStyle(el).position !== 'static')) return skip('already positioned');
     const before = { badge: badge.getBoundingClientRect().top, name: textTop(name), email: email.getBoundingClientRect().top };
     nudge(badge, UP_TOP);
     nudge(name, UP_TOP);
@@ -113,11 +131,13 @@
       name: before.name - textTop(name),
       email: before.email - email.getBoundingClientRect().top,
     };
-    const ok = Math.abs(moved.badge - UP_TOP) <= 1 && Math.abs(moved.name - UP_TOP) <= 1 && Math.abs(moved.email - UP_EMAIL) <= 1 && !overlaps(badge);
-    if (!ok) {
+    const off = Math.abs(moved.badge - UP_TOP) > 1 || Math.abs(moved.name - UP_TOP) > 1 || Math.abs(moved.email - UP_EMAIL) > 1;
+    const hit = off ? '' : overlaps(badge);
+    if (off || hit) {
       [badge, name, email].forEach(undo);
-      return;
+      return skip(off ? `didn't move as expected ${JSON.stringify(moved)}` : hit);
     }
+    lastSkip = '';
     window.dispatchEvent(new Event('resize')); // contact-links.js / client-time.js place their icons again
   }
 

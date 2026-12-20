@@ -1,12 +1,14 @@
-// Blast texts page: the leads in your blast list, one text template filled in for each lead, then
-// texting them one by one. For each lead FLE opens RingCentral with the message typed in (and
-// copies it); you press Send in RingCentral, then "Sent, next" here, which adds a comment on the lead
-// in the CRM. Same blast list as Blast email (ticks on the leads list / "Add to blast").
+// Blast texts page: the leads in your blast list, one text template filled in for each lead, then a
+// guided send, one lead at a time. RingCentral shows one chat at a time, so FLE never opens several:
+// "Open chat in RingCentral" opens this lead's chat with the message typed in (and copies it); you
+// press Send in RingCentral, then "Sent, next" here, which adds a comment on the lead in the CRM and
+// opens the next lead's chat. Both are real links you click (the way browsers reliably hand a link to
+// an app). Same blast list as Blast email (ticks on the leads list / "Add to blast").
 (() => {
   'use strict';
-  const T = globalThis.FlTextTemplatesCore;
-  const B = globalThis.FlBlastCore;
-  const AIRPORTS = globalThis.FlyAirports || {};
+  const T = window.FlTextTemplatesCore;
+  const B = window.FlBlastCore;
+  const AIRPORTS = window.FlyAirports || {};
   const LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label]));
   const LOG_KEY = 'flxTextBlastLog'; // { <lead number>: [{ template, name, at }] }
   const CHUNK = 10;
@@ -136,28 +138,40 @@
     $('start').disabled = !ready || Boolean(state.run);
   }
 
+  const rcLink = (row) => `rcapp://r/sms?type=new&number=${encodeURIComponent(row.phone)}&content=${encodeURIComponent(row.text)}`;
+
   function renderStep() {
     const run = state.run;
     $('step').hidden = !run;
     if (!run) return;
     const row = run.queue[run.index];
+    const after = run.queue[run.index + 1];
     $('stepCount').textContent = `Text ${run.index + 1} of ${run.queue.length}`;
     $('stepWho').textContent = `${(row.lead && row.lead.name) || `Lead ${row.entry.number}`} · ${row.phone}`;
     $('stepMsg').textContent = row.text;
+    const open = $('open');
+    open.href = rcLink(row);
+    open.textContent = run.opened ? 'Open this chat again' : 'Open chat in RingCentral';
+    open.classList.toggle('quiet', Boolean(run.opened));
+    const next = $('sentNext');
+    next.href = after ? rcLink(after) : '#';
+    next.textContent = after ? 'Sent, next ›' : 'Sent, finish';
+    next.classList.toggle('quiet', !run.opened);
   }
 
   // ---------- texting ----------
-  async function openInRingCentral(row) {
+  // Copies right away (inside the click), before the browser hands the link to RingCentral.
+  function copyNow(text) {
+    const box = element('textarea', { value: text });
+    box.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+    document.body.append(box);
+    box.select();
     try {
-      await navigator.clipboard.writeText(row.text);
+      document.execCommand('copy');
     } catch (_error) {
       // copying is only a backup
     }
-    const link = element('a', { href: `rcapp://r/sms?type=new&number=${encodeURIComponent(row.phone)}&content=${encodeURIComponent(row.text)}` });
-    link.style.display = 'none';
-    document.body.append(link);
-    link.click();
-    link.remove();
+    box.remove();
   }
 
   function finish(stopped) {
@@ -168,19 +182,19 @@
     status(`${stopped ? 'Stopped. ' : 'Done. '}Texted ${plural(run.sent, 'lead')}${run.skipped ? `, skipped ${run.skipped}` : ''}.`);
   }
 
-  function next() {
+  // The link's own click opens the next chat, so the page changes only after it (a moment later).
+  function advance() {
     const run = state.run;
     run.index += 1;
-    if (run.index >= run.queue.length) return finish(false);
-    renderStep();
-    openInRingCentral(run.queue[run.index]);
+    run.opened = run.index < run.queue.length;
+    setTimeout(() => {
+      if (run.index >= run.queue.length) finish(false);
+      else renderStep();
+    }, 0);
   }
 
-  async function markSent() {
-    const run = state.run;
-    const row = run.queue[run.index];
+  async function recordSent(row) {
     const t = template();
-    run.sent += 1;
     state.done.add(row.entry.number);
     const entry = { template: t ? t.id : '', name: t ? t.name : '', at: Date.now() };
     const stored = await chrome.storage.local.get(LOG_KEY).catch(() => ({}));
@@ -193,7 +207,6 @@
         if (!reply || !reply.commented) status(`Couldn’t add the comment on lead ${row.entry.number} (is a CRM tab open?).`);
       });
     }
-    next();
   }
 
   // ---------- loading ----------
@@ -256,18 +269,45 @@
   $('start').addEventListener('click', () => {
     const queue = rows().filter((row) => row.include);
     if (!queue.length) return;
-    state.run = { queue, index: 0, sent: 0, skipped: 0 };
+    state.run = { queue, index: 0, sent: 0, skipped: 0, opened: false };
     status('');
     renderRows();
     renderStep();
-    openInRingCentral(queue[0]);
+    $('open').focus();
   });
-  $('sentNext').addEventListener('click', markSent);
-  $('again').addEventListener('click', () => state.run && openInRingCentral(state.run.queue[state.run.index]));
-  $('skip').addEventListener('click', () => {
+  $('open').addEventListener('click', (event) => {
+    const run = state.run;
+    if (!run) return event.preventDefault();
+    copyNow(run.queue[run.index].text);
+    if (!run.opened) {
+      run.opened = true;
+      setTimeout(renderStep, 0);
+    }
+  });
+  $('sentNext').addEventListener('click', (event) => {
+    const run = state.run;
+    if (!run) return event.preventDefault();
+    const row = run.queue[run.index];
+    const after = run.queue[run.index + 1];
+    run.sent += 1;
+    recordSent(row);
+    if (after) copyNow(after.text);
+    else event.preventDefault();
+    advance();
+  });
+  $('copyNum').addEventListener('click', () => {
     if (!state.run) return;
-    state.run.skipped += 1;
-    next();
+    copyNow(state.run.queue[state.run.index].phone);
+    status('Number copied. Paste it in a new text in RingCentral, then paste the message.');
+  });
+  $('skip').addEventListener('click', () => {
+    const run = state.run;
+    if (!run) return;
+    run.skipped += 1;
+    run.index += 1;
+    run.opened = false;
+    if (run.index >= run.queue.length) finish(false);
+    else renderStep();
   });
   $('stop').addEventListener('click', () => state.run && finish(true));
   chrome.storage.onChanged.addListener((changes, area) => {

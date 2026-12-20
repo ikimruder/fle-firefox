@@ -264,3 +264,10 @@
   color: #b26a00 !important;
   font-weight: 600 !important;
 }
+
+[data-flx-pq-id] {
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  cursor: pointer !important;
+}
+[data-flx-pq-id]:hover { opacity: 0.75; }

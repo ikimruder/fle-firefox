@@ -106,17 +106,20 @@
   .step .who { font-weight: 700; }
   .step .msg { margin: 10px 0 12px; padding: 10px 12px; background: #fff; border: 1px solid #e3e6ea; border-radius: 8px; }
   .step .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  a.btn { display: inline-block; text-decoration: none; }
+  a.btn.quiet { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
   tr.done td { opacity: .55; }
 </style>
 </head>
 <body>
+<script src="fle-page-lock.js"></script>
 <main>
   <header>
     <img src="icons/menu-logo.png" alt="">
     <h1>Blast</h1>
     <nav class="modes" aria-label="Blast by"><a href="blast.html" id="toEmail">Email</a><span aria-current="page">Text</span></nav>
   </header>
-  <p class="intro">Text one of your text templates to the leads in your blast list, one by one. FLE opens RingCentral with each lead's message typed in (and copies it too): press Send there, then <b>Sent, next</b> here. A comment goes on the lead in the CRM.</p>
+  <p class="intro">Text one of your text templates to the leads in your blast list, one by one. FLE opens each lead's chat in RingCentral with the message typed in (and copies it too). Send it there, then click <b>Sent, next</b> here: that opens the next lead's chat. A comment goes on each lead in the CRM.</p>
 
   <section class="card">
     <div class="row">
@@ -142,11 +145,13 @@
       <div class="who" id="stepWho"></div>
       <div class="msg" id="stepMsg"></div>
       <div class="row">
-        <button type="button" class="primary" id="sentNext">Sent, next ›</button>
-        <button type="button" class="small" id="again">Open RingCentral again</button>
+        <a class="primary btn" id="open" href="#">Open chat in RingCentral</a>
+        <a class="primary btn" id="sentNext" href="#">Sent, next ›</a>
+        <button type="button" class="small" id="copyNum">Copy number</button>
         <button type="button" class="small" id="skip">Skip</button>
         <button type="button" class="small danger" id="stop">Stop</button>
       </div>
+      <div class="faint" id="stepHint" style="margin-top:8px">The message is copied each time. If RingCentral doesn’t switch to this lead, click <b>Copy number</b>, start a new text in RingCentral, paste the number, then paste the message.</div>
     </div>
   </section>
   <div id="status" class="muted" role="status" aria-live="polite" style="text-align:center;min-height:18px"></div>
@@ -154,7 +159,7 @@
 
 <div class="sendbar" id="sendbar">
   <div class="in">
-    <div><strong id="readyText"></strong><div class="faint">Opens RingCentral for each lead in turn.</div></div>
+    <div><strong id="readyText"></strong><div class="faint">Opens each lead's chat in RingCentral, one at a time.</div></div>
     <button type="button" class="primary" id="start" disabled>Start texting</button>
   </div>
 </div>

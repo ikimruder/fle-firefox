@@ -9,7 +9,7 @@
 'use strict';
 
 const BLAST = self.FlBlastCore;
-const GMAIL_CLIENT_ID = '471860192234-5vbu2nq3v6fesmggkb7g6nmk86ghrlp0.apps.googleusercontent.com';
+const GMAIL_CLIENT_ID = '471860192234-0v182c6udcjkk9diaovv3klt35hm52ef.apps.googleusercontent.com';
 const GMAIL_SCOPE = 'openid email https://www.googleapis.com/auth/gmail.send';
 const GMAIL_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';

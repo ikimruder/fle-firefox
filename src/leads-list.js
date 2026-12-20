@@ -1,5 +1,6 @@
 // Leads list (/leads): a cleaner "Request details" column, a 🔥 on leads departing within 20 days,
-// and a "🔥 only" switch next to Filter.
+// and a "Rushed" switch next to Filter (shows only those 🔥 leads). The switch starts off on every
+// page load.
 //   "22-Dec-26 SEA-MRS-SEA (Ax1)"  →  "🔥 Dec 22 · SEA ⇄ MRS · 1 pax"
 // ⇄ round trip, → one-way (and each leg of a multi-city trip); no year unless the date is in the past
 // or more than a year away (likely a typo); 2+ passengers in red. Hover shows the CRM's original text.
@@ -68,19 +69,87 @@
     const ROW_COLD = 'data-flx-cold';
     const ONLY_KEY = 'flxHotOnly';
     let hotOnly = false;
+    // A full page reload starts with the Rushed filter off (this content script runs once per
+    // real page load; switching PQ sections is an SPA change and keeps it on in memory).
+    hotOnly = false;
     try {
-      hotOnly = root.sessionStorage.getItem(ONLY_KEY) === '1';
+      root.sessionStorage.removeItem(ONLY_KEY);
     } catch (_error) {
-      hotOnly = false;
+      // sessionStorage may be unavailable; nothing to clear
     }
 
     const onList = () => /^\/leads\/?$/.test(root.location.pathname);
-    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only');
+    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-pq-guard');
+    // FLE's own "Later On" list (saved leads) sits on this page too: the CRM-list tools below leave it alone.
+    const inLater = (el) => Boolean(el && el.closest && el.closest('#fle-later-pane'));
+
+    // ---- "PQ not sent" failsafe ----
+    // A CRM glitch once dropped leads of every status into the "PQ not sent" list. A lead only
+    // belongs there while its status (far-right column) still reads "Assigned no PQ". On that list,
+    // FLE hides any row whose status says something else, and shows a small count of what it hid, so
+    // a miscategorised lead can't be worked by mistake. Fail open: a row whose status can't be read
+    // is left visible.
+    const WRONG_PQ = 'data-flx-wrongpq';
+    const onPqNotSent = () => {
+      const view = new URLSearchParams(root.location.search).get('view');
+      return !view || view === 'pq-not-sent'; // the default landing list is PQ not sent
+    };
+    // The Status column, found by its header (the far-right "Status"). No such header → the failsafe
+    // stays off, so it never hides a row on a page whose columns it can't read.
+    function statusColumnIndex() {
+      const heads = [...document.querySelectorAll('thead th, thead td, [role="columnheader"]')].filter((h) => !inLater(h));
+      for (let i = 0; i < heads.length; i += 1) {
+        if (/^status$/i.test((heads[i].textContent || '').replace(/\s+/g, ' ').trim())) return i;
+      }
+      return -1;
+    }
+    function statusText(row, index) {
+      const cells = row.children ? [...row.children] : [];
+      const cell = index >= 0 && index < cells.length ? cells[index] : null;
+      return cell ? (cell.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    }
+    function guardPqNotSent() {
+      const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => !inLater(row) && row.querySelector && row.querySelector('a[href^="/leads/"]'));
+      const index = statusColumnIndex();
+      const guarding = onPqNotSent() && index >= 0;
+      let hidden = 0;
+      for (const row of rows) {
+        const wrong = guarding && (() => {
+          const status = statusText(row, index);
+          return status && !/^assigned no pq$/i.test(status);
+        })();
+        if (wrong) {
+          hidden += 1;
+          if (!row.hasAttribute(WRONG_PQ)) row.setAttribute(WRONG_PQ, '');
+        } else if (row.hasAttribute(WRONG_PQ)) {
+          row.removeAttribute(WRONG_PQ);
+        }
+      }
+      banner(hidden);
+    }
+    function banner(hidden) {
+      let bar = document.querySelector('.flx-pq-guard');
+      if (!hidden) {
+        if (bar) bar.remove();
+        return;
+      }
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'flx-pq-guard';
+        bar.setAttribute('role', 'status');
+      }
+      const text = `FLE hid ${hidden} lead${hidden === 1 ? '' : 's'} here that ${hidden === 1 ? "isn't" : "aren't"} “Assigned no PQ”. Reload or check another list to see ${hidden === 1 ? 'it' : 'them'}.`;
+      if (bar.textContent !== text) bar.textContent = text;
+      const anchor = [...document.querySelectorAll('table, [role="table"], tbody')].filter((t) => !inLater(t))[0];
+      if (anchor && anchor.parentElement && bar.parentElement !== anchor.parentElement) anchor.parentElement.insertBefore(bar, anchor);
+      else if (!bar.parentElement) document.body.appendChild(bar);
+    }
 
     // The smallest element in a table row whose whole text is a request ("22-Dec-26 SEA-MRS-SEA (Ax1)").
     function requestCells() {
       const found = [];
       for (const row of document.querySelectorAll('tbody tr, [role="row"]')) {
+        if (inLater(row)) continue;
         let best = null;
         for (const el of row.querySelectorAll('td, div, span, p')) {
           if (own(el)) continue;
@@ -134,6 +203,44 @@
       mine.append(pax);
       cell.setAttribute(ATTR, source);
     }
+
+    // Copying from the list copies what's on screen: in a reformatted Request details cell the CRM's
+    // hidden original ("17-Feb-27 BOM-BOS-BOM (Ax1)") is left out, so a copy gives just
+    // "Feb 17 · BOM ⇄ BOS · 1 pax". Copies that don't touch such a cell are left alone.
+    document.addEventListener('copy', (event) => {
+      const sel = root.getSelection && root.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount || !event.clipboardData) return;
+      const range = sel.getRangeAt(0);
+      const common = range.commonAncestorContainer;
+      const base = common.nodeType === 1 ? common : common.parentElement;
+      const inCell = base && base.closest && base.closest(`[${ATTR}]`);
+      let text = '';
+      if (inCell) {
+        const mine = inCell.querySelector(':scope > .flx-req');
+        if (!mine) return;
+        const part = document.createRange();
+        part.selectNodeContents(mine);
+        if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
+        text = part.toString();
+      } else {
+        if (![...document.querySelectorAll(`[${ATTR}]`)].some((cell) => range.intersectsNode(cell))) return;
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:-99999px;top:0;white-space:pre-wrap;';
+        box.append(range.cloneContents());
+        for (const cell of box.querySelectorAll(`[${ATTR}]`)) {
+          for (const node of [...cell.childNodes]) if (!(node.nodeType === 1 && node.classList.contains('flx-req'))) node.remove();
+          cell.style.setProperty('font-size', 'inherit', 'important');
+        }
+        document.body.append(box);
+        text = box.innerText;
+        box.remove();
+      }
+      text = text.replace(/\s+\n/g, '\n').trim();
+      if (!text) return;
+      event.clipboardData.setData('text/plain', text);
+      event.preventDefault();
+    }, true);
 
     function undo(cell) {
       const mine = cell.querySelector(':scope > .flx-req');
@@ -191,8 +298,12 @@
       if (!onList()) {
         const button = document.querySelector('.flx-hot-only');
         if (button) button.remove();
+        const bar = document.querySelector('.flx-pq-guard');
+        if (bar) bar.remove();
+        for (const row of document.querySelectorAll(`[${WRONG_PQ}]`)) row.removeAttribute(WRONG_PQ);
         return;
       }
+      guardPqNotSent();
       const today = new Date();
       const hotRows = new Set();
       for (const { row, cell } of requestCells()) {
@@ -207,7 +318,7 @@
       }
       // Every lead row that isn't departing within 20 days (or whose details can't be read) is "cold".
       for (const row of document.querySelectorAll('tbody tr, [role="row"]')) {
-        if (!row.querySelector('a[href^="/leads/"]')) continue;
+        if (inLater(row) || !row.querySelector('a[href^="/leads/"]')) continue;
         if (hotRows.has(row)) row.removeAttribute(ROW_COLD);
         else if (!row.hasAttribute(ROW_COLD)) row.setAttribute(ROW_COLD, '');
       }
@@ -215,7 +326,7 @@
       document.documentElement.toggleAttribute('data-flx-hot-only', hotOnly);
       const button = hotButton();
       if (button) {
-        const label = `🔥 only${hotOnly ? ` (${hot})` : ''}`;
+        const label = `Rushed${hotOnly ? ` (${hot})` : ''}`;
         if (button.textContent !== label) button.textContent = label;
         button.setAttribute('aria-pressed', String(hotOnly));
         button.title = hotOnly
