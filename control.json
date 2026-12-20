@@ -1,0 +1,9 @@
+{
+  "chrome": {
+    "latest": "1.5"
+  },
+  "firefox": {
+    "latest": "1.5.0",
+    "url": "https://ikimruder.github.io/fle-firefox/FLE-for-Firefox.xpi"
+  }
+}
