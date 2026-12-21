@@ -51,14 +51,16 @@
     if (message) data.message = message;
     const blocked = [...new Set(lines($('blocked').value))];
     if (blocked.length) data.blockedEmails = blocked;
-    for (const [key, latest, min, url] of [['chrome', 'cLatest', 'cMin', 'cUrl'], ['firefox', 'fLatest', 'fMin', 'fUrl']]) {
+    for (const [key, latest, min, url, msg] of [['chrome', 'cLatest', 'cMin', 'cUrl', 'cMsg'], ['firefox', 'fLatest', 'fMin', 'fUrl', 'fMsg']]) {
       const part = {};
       const l = $(latest).value.trim();
       const m = $(min).value.trim();
       const u = $(url).value.trim();
+      const t = $(msg).value.replace(/\s+/g, ' ').trim();
       if (l) part.latest = l;
       if (m) part.minVersion = m;
       if (u) part.url = u;
+      if (t) part.updateText = t;
       if (Object.keys(part).length) data[key] = part;
     }
     const roster = $('roster').value.trim();
@@ -74,6 +76,7 @@
         if (part[field] && !VERSION.test(part[field])) out.push(`${key} ${field === 'latest' ? 'newest' : 'oldest allowed'} version "${part[field]}" isn't a version number`);
       }
       if (part.url && !/^https:\/\//.test(part.url)) out.push(`${key} download link should start with https://`);
+      if (part.updateText && part.updateText.length > 200) out.push(`the ${key === 'chrome' ? 'Chrome' : 'Firefox'} update message is ${part.updateText.length} characters (200 at most)`);
     }
     for (const email of data.blockedEmails || []) {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) out.push(`"${email}" isn't an email`);
@@ -102,9 +105,11 @@
     $('cLatest').value = c.latest || '';
     $('cMin').value = c.minVersion || '';
     $('cUrl').value = c.url || '';
+    $('cMsg').value = c.updateText || '';
     $('fLatest').value = f.latest || '';
     $('fMin').value = f.minVersion || '';
     $('fUrl').value = f.url || '';
+    $('fMsg').value = f.updateText || '';
     $('roster').value = data.roster || '';
     liveBlocked = new Set((data.blockedEmails || []).map((e) => String(e).toLowerCase()));
   }
@@ -314,7 +319,9 @@
       </div>
       <label class="field" for="cUrl">Download link for the newest version (optional)</label>
       <input type="text" id="cUrl" placeholder="https://…">
-      <p class="hint">Older than "oldest allowed": FLE stops and asks for the new one. Older than "newest": a small "FLE x is out" bar shows.</p>
+      <label class="field" for="cMsg">Update message (optional)</label>
+      <input type="text" id="cMsg" maxlength="200" placeholder="FLE {version} is out. Ask Evan for it.">
+      <p class="hint">Older than "oldest allowed": FLE stops and asks for the new one. Older than "newest": a small "FLE x is out" bar shows. Your message replaces the standard text in both (and in the FLE menu); {version} becomes the newest version. Empty: the standard text. Copies from before this option show the standard text.</p>
     </div>
 
     <div class="card">
@@ -325,6 +332,9 @@
       </div>
       <label class="field" for="fUrl">Download link (optional)</label>
       <input type="text" id="fUrl" placeholder="https://ikimruder.github.io/fle-firefox/FLE-for-Firefox.xpi">
+      <label class="field" for="fMsg">Update message (optional)</label>
+      <input type="text" id="fMsg" maxlength="200" placeholder="FLE {version} is out. It updates by itself within a day.">
+      <p class="hint">Same as Chrome's: replaces the standard update text; {version} becomes the newest version. Firefox 1.5.1 (already out) shows the standard text.</p>
     </div>
 
     <div class="card">
@@ -346,7 +356,7 @@
 
   function start() {
     document.querySelector('main').innerHTML = PAGE;
-    for (const id of ['off', 'message', 'blocked', 'cLatest', 'cMin', 'cUrl', 'fLatest', 'fMin', 'fUrl', 'roster']) {
+    for (const id of ['off', 'message', 'blocked', 'cLatest', 'cMin', 'cUrl', 'cMsg', 'fLatest', 'fMin', 'fUrl', 'fMsg', 'roster']) {
       $(id).addEventListener('input', render);
       $(id).addEventListener('change', render);
     }

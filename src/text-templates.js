@@ -4,8 +4,8 @@
 // the box empty). Templates are edited on the Text templates page (FLE menu → Text templates).
 (() => {
   'use strict';
-  if (window.FlTextTemplates) return;
-  const T = window.FlTextTemplatesCore;
+  if (globalThis.FlTextTemplates) return;
+  const T = globalThis.FlTextTemplatesCore;
   if (!T) return;
   const S = T.STORAGE;
   const PICKER_ID = 'flx-template-picker';
@@ -35,8 +35,8 @@
     const leadId = (/^\/leads\/(\d+)/.exec(location.pathname) || [])[1] || '';
     let request = null;
     try {
-      const buttons = window.FlyLeadButtons;
-      const core = window.FlyLeadCore;
+      const buttons = globalThis.FlyLeadButtons;
+      const core = globalThis.FlyLeadCore;
       const element = buttons && buttons.findRequestDetails(document, window);
       const text = element ? buttons.readRequestDetails(element) : '';
       const parsed = text && core ? core.parseRequestDetails(text, new Date()) : null;
@@ -108,7 +108,7 @@
   function leadPreview() {
     if (!/^\/leads\/\d+\/?$/.test(location.pathname)) return null;
     const row = document.querySelector('[data-flx-phone-actions]');
-    const values = T.valuesFor(leadDetails(row ? row.getAttribute('data-name') || '' : ''), '', window.FlyAirports);
+    const values = T.valuesFor(leadDetails(row ? row.getAttribute('data-name') || '' : ''), '', globalThis.FlyAirports);
     delete values['my name'];
     return { values, label: values['full name'] || `lead ${values['lead id']}`, leadId: values['lead id'] };
   }
@@ -220,7 +220,7 @@
       return;
     }
 
-    const values = T.valuesFor(leadDetails(name), saved.myName, window.FlyAirports);
+    const values = T.valuesFor(leadDetails(name), saved.myName, globalThis.FlyAirports);
     for (const item of saved.items) {
       const filled = T.fill(item.body, values);
       const row = element('button', 'flx-tp-item');
@@ -255,7 +255,7 @@
     if (first) first.focus({ preventScroll: true });
   }
 
-  window.FlTextTemplates = Object.freeze({
+  globalThis.FlTextTemplates = Object.freeze({
     leadPreview,
     toggle(button, number, name) {
       if (picker && anchor === button) close();

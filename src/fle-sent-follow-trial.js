@@ -79,7 +79,7 @@
           else await chrome.storage.local.remove(PREFIX+id);
           dates.set(id,value);schedule();
           // …and the lead goes on Later On with this date as its Reminder date (fle-later-on.js).
-          if(window.FleLaterOn)await window.FleLaterOn.followUpDate(id,value,{...extra,...(zone()?{zone:zone()}:{})});
+          if(globalThis.FleLaterOn)await globalThis.FleLaterOn.followUpDate(id,value,{...extra,...(zone()?{zone:zone()}:{})});
         }catch{window.alert("Follow-up date could not be saved.");}
       };
       input.addEventListener("change",()=>save(input.value,{}));
@@ -91,15 +91,15 @@
       wrap.append(b,box);anchor.insertAdjacentElement("afterend",wrap);
     }
     const value=dates.get(id)||"", input=byId("fle-lead-date-input"), time=byId("fle-lead-time-input"), label=wrap.querySelector("button span");
-    const reminder=window.FleLaterOn&&window.FleLaterOn.reminderOf?window.FleLaterOn.reminderOf(id):null;
+    const reminder=globalThis.FleLaterOn&&globalThis.FleLaterOn.reminderOf?globalThis.FleLaterOn.reminderOf(id):null;
     const at=value&&reminder&&reminder.date===value?reminder.time:"";
     if(document.activeElement!==input&&input.value!==value) input.value=value;
     if(document.activeElement!==time&&time.value!==at) time.value=at;
     // "Their 10 AM" quick picks once the client's time zone is known (from the phone number).
     const z=zone(), box=byId("fle-lead-when"), pick=box.querySelector(".fle-client-pick");
     if(pick&&pick.dataset.zone!==z) pick.remove();
-    if(z&&!box.querySelector(".fle-client-pick")&&window.FleLaterOn&&window.FleLaterOn.clientPicker){
-      const p=window.FleLaterOn.clientPicker(z,()=>input.value,(when)=>{input.value=when.date;time.value=when.time;void savePick(id,when);});
+    if(z&&!box.querySelector(".fle-client-pick")&&globalThis.FleLaterOn&&globalThis.FleLaterOn.clientPicker){
+      const p=globalThis.FleLaterOn.clientPicker(z,()=>input.value,(when)=>{input.value=when.date;time.value=when.time;void savePick(id,when);});
       if(p){p.dataset.zone=z;box.append(p);}
     }
     const theirs=z&&value&&at&&globalThis.FlyRemindTime?globalThis.FlyRemindTime.clientText(value,at,z):"";
@@ -117,7 +117,7 @@
   async function savePick(id,when){
     try{
       await chrome.storage.local.set({[PREFIX+id]:when.date});dates.set(id,when.date);schedule();
-      if(window.FleLaterOn)await window.FleLaterOn.followUpDate(id,when.date,{time:when.time,...(zone()?{zone:zone()}:{})});
+      if(globalThis.FleLaterOn)await globalThis.FleLaterOn.followUpDate(id,when.date,{time:when.time,...(zone()?{zone:zone()}:{})});
     }catch{window.alert("Follow-up date could not be saved.");}
   }
   function cleanup(){

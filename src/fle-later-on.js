@@ -581,5 +581,5 @@
     });
   }
   const reminderOf=(id)=>saved[id]?{date:saved[id].reminderDate||"",time:saved[id].reminderTime||"",zone:saved[id].clientZone||""}:null;
-  window.FleLaterOn=Object.freeze({followUpDate,reminderOf,clientPicker:(zone,dateOf,onPick)=>RT&&RT.validZone(zone)?clientPicker(zone,dateOf,onPick):null});
+  globalThis.FleLaterOn=Object.freeze({followUpDate,reminderOf,clientPicker:(zone,dateOf,onPick)=>RT&&RT.validZone(zone)?clientPicker(zone,dateOf,onPick):null});
 })();

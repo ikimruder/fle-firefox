@@ -7,7 +7,7 @@
   if (window.__flxGdsUi) return;
   window.__flxGdsUi = true;
 
-  const G = window.FlyGds;
+  const G = globalThis.FlyGds;
   const IS_MATRIX = /(^|\.)matrix\.itasoftware\.com$/.test(location.hostname);
   const IS_KAYAK = /(^|\.)kayak\.com$/.test(location.hostname);
   const IS_GOOGLE = location.hostname === 'www.google.com';
@@ -147,9 +147,10 @@
   // Directions come from the site's own grouping, checked against the turnaround point
   // (gds-format.js directions()): if they disagree the buttons show city pairs and "check this one".
   // Times are read in each airport's own time zone, so a trip across zones or the date line isn't
-  // misread as backwards; anything still off is copied with a warning, never blocked.
+  // misread as backwards; anything still off is copied with a warning, never blocked. Times that seem
+  // to run backwards aren't flagged at all: Sabre itself says if the entry is wrong.
 
-  const COORDS = globalThis.FlyAirportCoords || window.FlyAirportCoords || null;
+  const COORDS = globalThis.FlyAirportCoords || globalThis.FlyAirportCoords || null;
   const directionsOf = (itinerary) => G.directions(itinerary, COORDS);
 
   // The lead's passenger count, when this search was opened from a lead (background.js remembers it).
@@ -186,9 +187,9 @@
       const flights = ways.groups[index];
       if (!flights || ways.labels[index] !== label) throw userError('This itinerary changed. Try again.');
       await writeClipboard(G.formatAvailability(flights));
-      // The copy always goes through. A real snag — flights that don't connect, times that still run
-      // backwards after the time-zone check, a passenger or date oddity, or a direction FLE couldn't
-      // confirm — rides along as a warning so the agent can check, instead of blocking the copy.
+      // The copy always goes through. A real snag — flights that don't connect, a passenger or date
+      // oddity, or a direction FLE couldn't confirm — rides along as a warning so the agent can check,
+      // instead of blocking the copy.
       const notes = [];
       if (ways.problem) notes.push(ways.problem);
       const warning = await copyWarning(itinerary);

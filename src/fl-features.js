@@ -1,6 +1,6 @@
 // On/off switches from the FLE menu (click the extension icon).
 // Every feature is on until the user turns it off. Other scripts call
-// window.FlFeatures.on('readAloud') and listen for the "flx-features" event,
+// globalThis.FlFeatures.on('readAloud') and listen for the "flx-features" event,
 // which fires whenever a switch changes, so a change applies straight away.
 (() => {
   'use strict';
@@ -23,7 +23,7 @@
     if (typeof module === 'object' && module.exports) module.exports = { DEFAULTS, KEYS };
     return;
   }
-  if (window.FlFeatures) return;
+  if (globalThis.FlFeatures) return;
 
   const values = Object.assign({}, DEFAULTS);
   // "Colored buttons" off → the lead buttons go back to the CRM's original green (brand.css follows this attribute).
@@ -62,7 +62,7 @@
     // storage unavailable (tests, or the extension was updated): keep the last known values
   }
 
-  window.FlFeatures = Object.freeze({
+  globalThis.FlFeatures = Object.freeze({
     DEFAULTS,
     KEYS,
     // A feature is on unless the user switched it off.

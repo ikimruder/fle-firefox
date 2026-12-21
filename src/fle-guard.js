@@ -395,6 +395,13 @@ const GUARD = (() => {
     }
   }
 
+  // Evan's own words for the update prompts (control file: chrome / firefox "updateText"), or '' for
+  // FLE's standard text. {version} becomes the newest version.
+  function updateText(mine) {
+    const text = String((mine && mine.updateText) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    return text ? text.replace(/\{version\}/gi, String(mine.latest || mine.minVersion || '')) : '';
+  }
+
   // ---------- on / off ----------
   async function why() {
     if (!(await filesOk())) return { reason: 'changed', text: 'This copy of FLE was changed, so it’s turned off. Ask Evan for a fresh copy.' };
@@ -404,7 +411,7 @@ const GUARD = (() => {
     const account = stored[KEYS.account] || null;
     if (control.off || mine.off) return { reason: 'off', text: String(mine.message || control.message || 'FLE is turned off for now. Ask Evan.') };
     if (mine.minVersion && newer(mine.minVersion, version())) {
-      return { reason: 'old', text: `This version of FLE (${version()}) is no longer in use. Ask Evan for FLE ${mine.latest || mine.minVersion}.`, url: String(mine.url || '') };
+      return { reason: 'old', text: updateText(mine) || `This version of FLE (${version()}) is no longer in use. Ask Evan for FLE ${mine.latest || mine.minVersion}.`, url: String(mine.url || '') };
     }
     const blocked = (control.blockedEmails || []).map((e) => String(e).toLowerCase());
     if (account && blocked.includes(String(account.email).toLowerCase())) return { reason: 'blocked', text: 'FLE is turned off for this account. Ask Evan.' };
@@ -447,7 +454,7 @@ const GUARD = (() => {
       }
       const stored = await chrome.storage.local.get([KEYS.control, KEYS.lock, KEYS.update]);
       const mine = ((stored[KEYS.control] && stored[KEYS.control].data) || {})[BROWSER] || {};
-      const update = !lock && mine.latest && newer(mine.latest, version()) ? { latest: String(mine.latest), url: String(mine.url || '') } : null;
+      const update = !lock && mine.latest && newer(mine.latest, version()) ? { latest: String(mine.latest), url: String(mine.url || ''), text: updateText(mine) } : null;
       if (JSON.stringify(stored[KEYS.lock] || null) !== JSON.stringify(lock)) await chrome.storage.local.set({ [KEYS.lock]: lock });
       if (JSON.stringify(stored[KEYS.update] || null) !== JSON.stringify(update)) await chrome.storage.local.set({ [KEYS.update]: update });
       if (chrome.action) {

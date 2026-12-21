@@ -5,9 +5,9 @@
 // in case Gmail's message box stays empty. FLE remembers when each one was opened for the lead.
 (() => {
   'use strict';
-  if (window.FlEmailTemplates) return;
-  const T = window.FlTextTemplatesCore;
-  const E = window.FlEmailTemplatesCore;
+  if (globalThis.FlEmailTemplates) return;
+  const T = globalThis.FlTextTemplatesCore;
+  const E = globalThis.FlEmailTemplatesCore;
   if (!T || !E) return;
 
   const MODAL_ID = 'kt_modal_preview_email_templates';
@@ -95,7 +95,7 @@
   }
 
   async function leadValues() {
-    const preview = window.FlTextTemplates && window.FlTextTemplates.leadPreview ? window.FlTextTemplates.leadPreview() : null;
+    const preview = globalThis.FlTextTemplates && globalThis.FlTextTemplates.leadPreview ? globalThis.FlTextTemplates.leadPreview() : null;
     const values = Object.assign({}, preview && preview.values);
     let myName = '';
     try {
@@ -110,7 +110,7 @@
   function openManager() {
     let lead = null;
     try {
-      lead = window.FlTextTemplates && window.FlTextTemplates.leadPreview ? window.FlTextTemplates.leadPreview() : null;
+      lead = globalThis.FlTextTemplates && globalThis.FlTextTemplates.leadPreview ? globalThis.FlTextTemplates.leadPreview() : null;
     } catch (_error) {
       lead = null;
     }
@@ -524,5 +524,5 @@
   window.addEventListener('popstate', scheduleScan);
   scan();
 
-  window.FlEmailTemplates = Object.freeze({ scan, reset });
+  globalThis.FlEmailTemplates = Object.freeze({ scan, reset });
 })();

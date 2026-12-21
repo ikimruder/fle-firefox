@@ -5,8 +5,8 @@
 // says when they last synced, with "Sync now".
 (() => {
   'use strict';
-  const T = window.FlTextTemplatesCore;
-  const E = window.FlEmailTemplatesCore;
+  const T = globalThis.FlTextTemplatesCore;
+  const E = globalThis.FlEmailTemplatesCore;
   const LAST = 'flxLastBackup';
   const STALE_DAYS = 14;
 

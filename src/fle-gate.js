@@ -87,7 +87,7 @@
 
   function draw() {
     if (!document.body) return;
-    const running = Boolean(window.FlFeatures); // FLE's page scripts are here
+    const running = Boolean(globalThis.FlFeatures); // FLE's page scripts are here
     const icon = document.createElement('img');
     icon.src = chrome.runtime.getURL('icons/icon32.png');
     icon.alt = '';
@@ -124,7 +124,7 @@
     if (update && update.latest !== dismissed()) {
       const el = bar();
       el.className = 'update';
-      text.textContent = `FLE ${update.latest} is out. ${update.url ? 'Get the new version.' : 'Ask Evan for the new version.'}`;
+      text.textContent = update.text || `FLE ${update.latest} is out. ${update.url ? 'Get the new version.' : 'Ask Evan for the new version.'}`;
       const parts = [icon, text];
       if (update.url) parts.push(button('Get it', () => window.open(update.url, '_blank'), 'go'));
       parts.push(button('✕', () => {

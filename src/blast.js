@@ -3,10 +3,10 @@
 // so it carries on if you close this page.
 (() => {
   'use strict';
-  const T = window.FlTextTemplatesCore;
-  const E = window.FlEmailTemplatesCore;
-  const B = window.FlBlastCore;
-  const AIRPORTS = window.FlyAirports || {};
+  const T = globalThis.FlTextTemplatesCore;
+  const E = globalThis.FlEmailTemplatesCore;
+  const B = globalThis.FlBlastCore;
+  const AIRPORTS = globalThis.FlyAirports || {};
   const LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label]));
   const CHUNK = 10;
   const $ = (id) => document.getElementById(id);

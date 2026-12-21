@@ -46,3 +46,10 @@ html[data-theme="dark"] #fle-later-tab {
   background: transparent !important;
   border-color: transparent !important;
 }
+
+/* CRM: a PQ's $0.00 Selling Price ("awaiting pricing", a link) is red in light mode, but the CRM's dark mode
+   turns every link white ([data-theme="dark"] a) while this price box stays light: keep it the light-mode red. */
+html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark,
+html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark:hover {
+  color: #8d0a1b !important;
+}

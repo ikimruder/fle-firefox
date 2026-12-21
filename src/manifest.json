@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FLE",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Speeds up FlyLuxury CRM work: one-click flight searches, Sabre *I/VI*/OB/IB copying, Gmail and RingCentral contact, and quick lead tools.",
   "permissions": [
     "scripting",

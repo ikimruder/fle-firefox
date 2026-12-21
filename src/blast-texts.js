@@ -6,9 +6,9 @@
 // an app). Same blast list as Blast email (ticks on the leads list / "Add to blast").
 (() => {
   'use strict';
-  const T = window.FlTextTemplatesCore;
-  const B = window.FlBlastCore;
-  const AIRPORTS = window.FlyAirports || {};
+  const T = globalThis.FlTextTemplatesCore;
+  const B = globalThis.FlBlastCore;
+  const AIRPORTS = globalThis.FlyAirports || {};
   const LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label]));
   const LOG_KEY = 'flxTextBlastLog'; // { <lead number>: [{ template, name, at }] }
   const CHUNK = 10;

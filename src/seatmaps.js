@@ -7,7 +7,7 @@
   'use strict';
   if (window.__flxSeatmapsV1__) return;
   window.__flxSeatmapsV1__ = true;
-  const S = window.FlSeatmapsCore;
+  const S = globalThis.FlSeatmapsCore;
   if (!S) return;
 
   const SEAT_ICON =

@@ -5,8 +5,8 @@
 //  - Lead page: an "Add to blast" chip next to the Lead ID.
 (() => {
   'use strict';
-  if (window.FlBlastList) return;
-  const B = window.FlBlastCore;
+  if (globalThis.FlBlastList) return;
+  const B = globalThis.FlBlastCore;
   if (!B) return;
 
   const LIST_PATH = /^\/leads\/?$/;
@@ -333,5 +333,5 @@
   window.addEventListener('popstate', scheduleScan);
   loadPicked();
 
-  window.FlBlastList = Object.freeze({ scan, addPage });
+  globalThis.FlBlastList = Object.freeze({ scan, addPage });
 })();

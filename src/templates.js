@@ -2,7 +2,7 @@
 // Everything is saved to chrome.storage.sync as you type (see text-templates-core.js STORAGE).
 'use strict';
 
-const T = window.FlTextTemplatesCore;
+const T = globalThis.FlTextTemplatesCore;
 const S = T.STORAGE;
 const SAVE_DELAY_MS = 1000; // Chrome allows about 2 saves a second to synced settings
 const MAX_TEMPLATES = 50;

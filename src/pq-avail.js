@@ -56,14 +56,14 @@
   }
 
   const cityOf = (code) => {
-    const data = window.FlyAirports && (window.FlyAirports.data || window.FlyAirports);
+    const data = globalThis.FlyAirports && (globalThis.FlyAirports.data || globalThis.FlyAirports);
     const entry = data && data[code];
     return entry ? `${entry[0]}|${entry[1]}` : code;
   };
 
   // What the buttons should be for this *IA / VI*: { buttons: [{ label, line, title }], note, kind }
   function plan(ia, vi) {
-    const gds = window.FlyGds;
+    const gds = globalThis.FlyGds;
     if (!gds || !gds.fromStarIA) return null;
     if (!String(ia || '').trim()) return { buttons: [], note: '' };
     const read = gds.fromStarIA(ia, vi, new Date());

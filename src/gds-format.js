@@ -453,8 +453,6 @@
           const km = distanceKm(prev.dest, seg.origin, coords);
           if (km === null || km > SAME_CITY_KM) problem = `The flights don’t connect (${prev.dest} → ${seg.origin}). Check the itinerary.`;
         }
-        const wait = utcMinutes(seg.departure, seg.origin) - utcMinutes(prev.arrival, prev.dest);
-        if (!problem && Number.isFinite(wait) && wait < -60) problem = `The times go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
       }
     }
     for (let g = 1; g < groups.length && !problem; g += 1) {
@@ -595,9 +593,6 @@
       let starts = !prev;
       if (prev) {
         const wait = utcMinutes(seg.departure, seg.origin) - utcMinutes(prev.arrival, prev.dest);
-        if (seg.origin === prev.dest && Number.isFinite(wait) && wait < -60 && !problem) {
-          problem = `The times go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
-        }
         starts = seg.origin !== prev.dest || !(wait >= 0 && wait < 24 * 60) || visited.has(seg.dest);
       }
       if (starts) {

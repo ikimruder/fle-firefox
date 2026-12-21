@@ -77,7 +77,7 @@ window.__flxThemeOfTab = themeOfTab; // used by the tests
 
 
 // ---- Feature switches (all on until the user turns one off) ----
-const FEATURES = window.FlFeatures.DEFAULTS;
+const FEATURES = globalThis.FlFeatures.DEFAULTS;
 chrome.storage.sync.get(FEATURES, (values) => {
   for (const key of Object.keys(FEATURES)) {
     const box = document.getElementById(key);
@@ -93,7 +93,7 @@ chrome.storage.sync.get(FEATURES, (values) => {
 // ---- Text templates page ----
 // Runs inside the lead's tab (sent there as code, so it must stand on its own).
 function leadPreviewInPage() {
-  return window.FlTextTemplates && window.FlTextTemplates.leadPreview ? window.FlTextTemplates.leadPreview() : null;
+  return globalThis.FlTextTemplates && globalThis.FlTextTemplates.leadPreview ? globalThis.FlTextTemplates.leadPreview() : null;
 }
 
 // Opened while you're on a lead: the page previews your templates with that lead's details.
@@ -151,7 +151,7 @@ document.getElementById('report').addEventListener('click', () => {
 });
 
 // ---- *I booking classes ----
-const CLASS_DEFAULTS = window.FlyGds.DEFAULT_SETTINGS;
+const CLASS_DEFAULTS = globalThis.FlyGds.DEFAULT_SETTINGS;
 const saved = document.getElementById('saved');
 let timer = null;
 
@@ -257,7 +257,7 @@ function drawAccount(state, sync, note) {
   if (state.update) {
     const up = document.createElement('div');
     up.className = 'sync warn';
-    up.textContent = `FLE ${state.update.latest} is out. Ask Evan for it.`;
+    up.textContent = state.update.text || `FLE ${state.update.latest} is out. Ask Evan for it.`;
     account.append(up);
   }
 }
