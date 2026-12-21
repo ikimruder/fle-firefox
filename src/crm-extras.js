@@ -354,12 +354,39 @@
       }
     }
 
+    // The newest PQ's date on a lead ("Date 12/18/2026 12:27 PM" under Price Quotes), kept per lead
+    // so the PQ sent list can tell how long ago the PQ went out (leads-list.js: "No follow-up").
+    let pqDateSaved = '';
+    function recordPqDate(onLead) {
+      if (!onLead) return;
+      const id = (/^\/leads\/(\d+)/.exec(root.location.pathname) || [])[1];
+      if (!id) return;
+      let newest = '';
+      for (const label of documentObject.querySelectorAll('.pq-id-meta-label')) {
+        if (!/^date:?$/i.test(normalized(label.textContent))) continue;
+        const value = label.nextElementSibling;
+        const m = value && /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(value.textContent || '');
+        if (!m) continue;
+        const iso = `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+        if (iso > newest) newest = iso;
+      }
+      const note = `${id}=${newest}`;
+      if (!newest || pqDateSaved === note) return;
+      pqDateSaved = note;
+      try {
+        root.chrome.storage.local.set({ [`flxPqDate:${id}`]: newest }).catch(() => null);
+      } catch (_error) {
+        // FLE was updated: nothing to save to
+      }
+    }
+
     function scan() {
       scanTimer = null;
       const path = root.location.pathname;
       const onLead = LEAD_PATH.test(path);
       markLeadId(onLead);
       markPqIds(onLead);
+      recordPqDate(onLead);
       scanLinks(onLead);
       markReached(LIST_PATH.test(path));
     }
@@ -405,14 +432,14 @@
         return;
       }
 
-      // PQ ID: copy "PQ" + the id (e.g. PQ913489).
+      // PQ ID: copy "PQ " + the id (e.g. PQ 913489).
       const pqElement = LEAD_PATH.test(path) && target.closest(`[${PQ_ID_ATTR}]`);
       if (pqElement) {
         const selection = root.getSelection && root.getSelection();
         if (selection && !selection.isCollapsed && normalized(selection.toString())) return;
         event.preventDefault();
         event.stopPropagation();
-        copyText(`PQ${pqElement.getAttribute(PQ_ID_ATTR)}`).then((ok) => toast(ok ? 'Copied PQ ID' : 'Couldn’t copy the PQ ID'));
+        copyText(`PQ ${pqElement.getAttribute(PQ_ID_ATTR)}`).then((ok) => toast(ok ? 'Copied PQ ID' : 'Couldn’t copy the PQ ID'));
         return;
       }
 

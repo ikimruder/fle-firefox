@@ -1,3 +1,30 @@
+// Light / dark like the CRM (fle-gate.js keeps the CRM's mode); the computer's setting until then.
+(() => {
+  const apply = (theme) => {
+    if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
+  };
+  try {
+    apply(localStorage.getItem('flxCrmTheme'));
+  } catch (_error) {
+    // no page storage: the stored mode below still applies
+  }
+  try {
+    chrome.storage.local.get('flxCrmTheme', (got) => {
+      const theme = got && got.flxCrmTheme;
+      apply(theme);
+      try {
+        if (theme) localStorage.setItem('flxCrmTheme', theme);
+      } catch (_error) {
+        // fine
+      }
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.flxCrmTheme) apply(changes.flxCrmTheme.newValue);
+    });
+  } catch (_error) {
+    // FLE was updated: keep the current look
+  }
+})();
 // Owner page (evan@flyluxury.com only): builds the control file every FLE 1.5+ reads from
 // Evan's GitHub page (turn FLE off, block accounts, set the oldest allowed / newest version).
 // FLE never holds a GitHub key: Evan copies the result and commits it himself, so being able to
@@ -10,7 +37,10 @@
   const NEW_URL = 'https://github.com/ikimruder/fle-firefox/new/main?filename=control.json';
   const $ = (id) => document.getElementById(id);
   const VERSION = /^\d+(\.\d+){0,3}$/;
+  const ROSTER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
   let exists = false;
+  let liveBlocked = new Set(); // blocked in the published file
+  let peopleList = null; // from your Apps Script
 
   const lines = (text) => text.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -31,6 +61,8 @@
       if (u) part.url = u;
       if (Object.keys(part).length) data[key] = part;
     }
+    const roster = $('roster').value.trim();
+    if (roster) data.roster = roster;
     return data;
   }
 
@@ -47,6 +79,7 @@
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) out.push(`"${email}" isn't an email`);
       if (email === ADMIN) out.push('you can’t block your own account');
     }
+    if (data.roster && !ROSTER.test(data.roster)) out.push('the People list address should look like https://script.google.com/macros/s/…/exec');
     return out;
   }
 
@@ -72,6 +105,122 @@
     $('fLatest').value = f.latest || '';
     $('fMin').value = f.minVersion || '';
     $('fUrl').value = f.url || '';
+    $('roster').value = data.roster || '';
+    liveBlocked = new Set((data.blockedEmails || []).map((e) => String(e).toLowerCase()));
+  }
+
+  // ---------- People: who uses FLE (each copy checks in about once a day) ----------
+  const olderThan = (a, b) => {
+    const pa = String(a || '0').split('.').map(Number);
+    const pb = String(b || '0').split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d < 0;
+    }
+    return false;
+  };
+  function ago(iso) {
+    const ms = Date.now() - Date.parse(iso || '');
+    if (!Number.isFinite(ms)) return '—';
+    const min = Math.round(ms / 60000);
+    if (min < 2) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24);
+    return d === 1 ? 'yesterday' : `${d} days ago`;
+  }
+  const el = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  function setBlocked(email, on) {
+    const list = lines($('blocked').value).filter((e) => e !== email);
+    if (on) list.push(email);
+    $('blocked').value = [...new Set(list)].join('\n');
+    render();
+    renderPeople();
+    $('peopleStatus').textContent = `${on ? 'Added to' : 'Taken off'} Block accounts. Copy and commit (below) to apply.`;
+  }
+  function renderPeople() {
+    const table = $('people');
+    const note = $('peopleNote');
+    if (!peopleList) return;
+    const blocked = new Set(lines($('blocked').value));
+    const newest = { chrome: $('cLatest').value.trim(), firefox: $('fLatest').value.trim() };
+    const people = peopleList.slice().sort((a, b) => Date.parse(b.lastSeen || 0) - Date.parse(a.lastSeen || 0));
+    const count = (b) => people.filter((p) => p.browser === b).length;
+    const old = people.filter((p) => newest[p.browser] && olderThan(p.version, newest[p.browser])).length;
+    note.className = 'hint';
+    note.textContent = people.length
+      ? `${people.length} ${people.length === 1 ? 'person' : 'people'} · Chrome ${count('chrome')} · Firefox ${count('firefox')}${old ? ` · ${old} on an old version` : ''}`
+      : 'Nobody has checked in yet. Each FLE 1.5.1+ checks in within a few hours of your control file having this address (or right after they sign in).';
+    table.textContent = '';
+    if (!people.length) return;
+    const head = el('tr');
+    for (const h of ['Person', 'FLE', 'Last seen', '']) head.append(el('th', h));
+    table.append(el('thead'));
+    table.firstChild.append(head);
+    const body = el('tbody');
+    for (const p of people) {
+      const email = String(p.email || '').toLowerCase();
+      const row = el('tr');
+      const who = el('td');
+      who.append(el('div', p.name || email.split('@')[0], 'who'), el('div', email, 'mail'));
+      const fle = el('td');
+      const browser = p.browser === 'firefox' ? 'Firefox' : p.browser === 'chrome' ? 'Chrome' : 'Other';
+      fle.append(el('span', `${browser} ${p.version || '?'}`));
+      if (newest[p.browser] && olderThan(p.version, newest[p.browser])) fle.append(el('span', 'old', 'tag old'));
+      const seen = el('td', ago(p.lastSeen), Date.now() - Date.parse(p.lastSeen || 0) > 7 * 86400000 ? 'quiet-text' : '');
+      seen.title = p.lastSeen ? new Date(p.lastSeen).toLocaleString() : '';
+      const act = el('td', null, 'act');
+      if (email === ADMIN) act.append(el('span', 'you', 'tag'));
+      else if (blocked.has(email)) {
+        act.append(el('span', liveBlocked.has(email) ? 'Blocked' : 'Blocked (not published yet)', 'tag stop'));
+        const undo = el('button', 'Unblock', 'quiet small');
+        undo.type = 'button';
+        undo.addEventListener('click', () => setBlocked(email, false));
+        act.append(undo);
+      } else {
+        const x = el('button', '✕', 'x');
+        x.type = 'button';
+        x.title = `Block ${email}: adds them to Block accounts (then Copy and commit)`;
+        x.setAttribute('aria-label', `Block ${email}`);
+        x.addEventListener('click', () => setBlocked(email, true));
+        act.append(x);
+      }
+      row.append(who, fle, seen, act);
+      body.append(row);
+    }
+    table.append(body);
+  }
+  const PEOPLE_ERRORS = {
+    'no-address': 'Paste your Apps Script address below, then Refresh.',
+    'not-allowed': 'Only evan@flyluxury.com can see the list.',
+    'not-signed-in': 'Sign in to FLE again (FLE menu), then Refresh.',
+  };
+  function loadPeople() {
+    const note = $('peopleNote');
+    note.className = 'hint';
+    note.textContent = 'Loading…';
+    try {
+      chrome.runtime.sendMessage({ type: 'flx-people', url: $('roster').value.trim() }, (answer) => {
+        void chrome.runtime.lastError;
+        if (answer && answer.ok && Array.isArray(answer.people)) {
+          peopleList = answer.people;
+          renderPeople();
+          return;
+        }
+        peopleList = null;
+        $('people').textContent = '';
+        note.className = 'hint warn-text';
+        note.textContent = PEOPLE_ERRORS[answer && answer.error] || 'Couldn’t reach the People list. Check the address below, then Refresh.';
+      });
+    } catch (_error) {
+      note.textContent = 'FLE was updated: reload this page.';
+    }
   }
 
   async function loadLive() {
@@ -100,6 +249,7 @@
       live.textContent = 'Couldn’t reach your GitHub page right now. You can still build a new file below.';
     }
     render();
+    loadPeople();
   }
 
   function copy(text) {
@@ -129,6 +279,16 @@
     <div class="card">
       <h2>What's live now</h2>
       <div id="live">Checking your GitHub page…</div>
+    </div>
+
+    <div class="card">
+      <h2>People <button type="button" class="quiet small" id="peopleRefresh">Refresh</button></h2>
+      <div id="peopleNote" class="hint">Loading…</div>
+      <table id="people"></table>
+      <div id="peopleStatus" class="hint"></div>
+      <label class="field" for="roster">People list address (your Apps Script)</label>
+      <input type="text" id="roster" placeholder="https://script.google.com/macros/s/…/exec">
+      <p class="hint">Saved in your control file: every FLE 1.5.1+ checks in there about once a day with the person’s name, email, version and browser. ✕ adds someone to Block accounts.</p>
     </div>
 
     <div class="card">
@@ -186,10 +346,12 @@
 
   function start() {
     document.querySelector('main').innerHTML = PAGE;
-    for (const id of ['off', 'message', 'blocked', 'cLatest', 'cMin', 'cUrl', 'fLatest', 'fMin', 'fUrl']) {
+    for (const id of ['off', 'message', 'blocked', 'cLatest', 'cMin', 'cUrl', 'fLatest', 'fMin', 'fUrl', 'roster']) {
       $(id).addEventListener('input', render);
       $(id).addEventListener('change', render);
     }
+    for (const id of ['blocked', 'cLatest', 'fLatest']) $(id).addEventListener('input', renderPeople);
+    $('peopleRefresh').addEventListener('click', loadPeople);
     $('copy').addEventListener('click', () => {
       const ok = copy(JSON.stringify(build(), null, 2));
       $('status').style.color = '';

@@ -17,8 +17,9 @@
   // @flyluxury.com one and the Email field holds exactly it, presses Submit.
   // Only once per tab, and never on the form opened from "Submit another
   // response". If no account email is shown, nothing is filled or sent.
-  // On the "Your response has been recorded" page it adds a "Move to Gmail"
-  // button under "Submit another response".
+  // On the "Your response has been recorded" page it adds "Move to Gmail" and
+  // "Move to basis" buttons under "Submit another response", and a small X under
+  // them that closes the tab.
   const FORM_ID = '1FAIpQLSfw7ev6vrk7pJDRoDZQwtF1DOWQatDrjcn9IykdOqptqp__JA';
   const EMAIL_TEXT = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
   const SWITCH_ACCOUNT = /^switch account$/i;
@@ -33,6 +34,9 @@
   const AUTO_SENT_KEY = 'flxBasisReqAutoSent'; // per tab (sessionStorage)
   const ANOTHER_RESPONSE = /^submit another response$/i;
   const GMAIL_BUTTON_ID = 'flx-move-to-gmail';
+  const BASIS_BUTTON_ID = 'flx-move-to-basis';
+  const CLOSE_BUTTON_ID = 'flx-close-form-tab';
+  const BASIS_URL = 'https://agentsearch.vercel.app/search';
 
   function normalized(value) {
     return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
@@ -153,7 +157,8 @@
     );
   }
 
-  // "Your response has been recorded": a "Move to Gmail" button under "Submit another response".
+  // "Your response has been recorded": "Move to Gmail" and "Move to basis" under "Submit another
+  // response", with a small X under them that closes this tab.
   function addGmailButton(root) {
     const documentObject = root.document;
     if (documentObject.getElementById(GMAIL_BUTTON_ID)) return true;
@@ -161,23 +166,43 @@
     if (!another) return false;
     const wrap = documentObject.createElement('div');
     wrap.style.cssText = 'margin-top:16px';
-    const button = documentObject.createElement('button');
-    button.id = GMAIL_BUTTON_ID;
-    button.type = 'button';
-    button.textContent = 'Move to Gmail';
+    const row = documentObject.createElement('div');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;align-items:center';
     const colour = root.getComputedStyle(another).color || '#673ab7';
-    button.style.cssText =
-      `all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:36px;padding:0 24px;border-radius:4px;` +
-      `background:${colour};color:#fff;font:500 14px/36px "Google Sans",Roboto,Arial,sans-serif;letter-spacing:.25px;cursor:pointer;` +
-      'box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)';
-    button.addEventListener('click', () => {
+    const send = (type, fallback) => {
       try {
-        root.chrome.runtime.sendMessage({ type: 'flx-open-gmail' }, () => void root.chrome.runtime.lastError);
+        root.chrome.runtime.sendMessage({ type }, () => void root.chrome.runtime.lastError);
       } catch (_error) {
-        root.open('https://mail.google.com/mail/u/0/#inbox', '_blank'); // FLE was updated: open Gmail directly
+        fallback(); // FLE was updated: do it from the page
       }
-    });
-    wrap.appendChild(button);
+    };
+    const makeButton = (id, label, type, fallback) => {
+      const button = documentObject.createElement('button');
+      button.id = id;
+      button.type = 'button';
+      button.textContent = label;
+      button.style.cssText =
+        `all:unset;box-sizing:border-box;display:inline-flex;align-items:center;height:36px;padding:0 24px;border-radius:4px;` +
+        `background:${colour};color:#fff;font:500 14px/36px "Google Sans",Roboto,Arial,sans-serif;letter-spacing:.25px;cursor:pointer;` +
+        'box-shadow:0 1px 2px rgba(60,64,67,.3),0 1px 3px 1px rgba(60,64,67,.15)';
+      button.addEventListener('click', () => send(type, fallback));
+      return button;
+    };
+    row.append(
+      makeButton(GMAIL_BUTTON_ID, 'Move to Gmail', 'flx-open-gmail', () => root.open('https://mail.google.com/mail/u/0/#inbox', '_blank')),
+      makeButton(BASIS_BUTTON_ID, 'Move to basis', 'flx-open-basis', () => root.open(BASIS_URL, '_blank')),
+    );
+    const close = documentObject.createElement('button');
+    close.id = CLOSE_BUTTON_ID;
+    close.type = 'button';
+    close.textContent = '\u2715';
+    close.title = 'Close this tab';
+    close.setAttribute('aria-label', 'Close this tab');
+    close.style.cssText =
+      'all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin-top:10px;' +
+      'border-radius:50%;border:1px solid #dadce0;background:#fff;color:#5f6368;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer';
+    close.addEventListener('click', () => send('flx-close-form-tab', () => root.close()));
+    wrap.append(row, close);
     another.insertAdjacentElement('afterend', wrap);
     return true;
   }

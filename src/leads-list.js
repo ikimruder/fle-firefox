@@ -1,4 +1,7 @@
 // Leads list (/leads): a cleaner "Request details" column, a 🔥 on leads departing within 20 days,
+// a dimmed ☠️ on leads whose departure date has passed, a dot by each call button (green: 9 AM–8 PM
+// for the client), "⏳ No follow-up" on PQ sent leads whose PQ went out 3+ days ago without a
+// follow-up date, and what the FLE menu's "Today" list needs (client names, 🔥 leads with no PQ),
 // and a "Rushed" switch next to Filter (shows only those 🔥 leads). The switch starts off on every
 // page load.
 //   "22-Dec-26 SEA-MRS-SEA (Ax1)"  →  "🔥 Dec 22 · SEA ⇄ MRS · 1 pax"
@@ -23,7 +26,7 @@
     return Math.round(Date.UTC(y, m - 1, d) / 86400000);
   }
 
-  // → { date: {y, m, d}, days, hot, route, pax, text } or null when it doesn't look like a request.
+  // → { date: {y, m, d}, days, hot, past, route, pax, text } or null when it doesn't look like a request.
   function parseRequest(text, today) {
     const clean = String(text || '').replace(/\s+/g, ' ').trim();
     const m = REQUEST.exec(clean);
@@ -52,9 +55,11 @@
     const now = today instanceof Date ? today : new Date();
     const days = dayNumber(year, month, day) - dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
     const hot = days >= 0 && days <= HOT_DAYS;
+    const past = days < 0;
     const withYear = days < 0 || days > 366;
     const dateText = `${MONTHS[month - 1]} ${day}${withYear ? `, ${year}` : ''}`;
-    return { date: { y: year, m: month, d: day }, days, hot, route, pax, dateText, text: `${hot ? '🔥 ' : ''}${dateText} · ${route} · ${pax} pax` };
+    const mark = hot ? '🔥 ' : past ? '☠️ ' : '';
+    return { date: { y: year, m: month, d: day }, days, hot, past, route, pax, dateText, text: `${mark}${dateText} · ${route} · ${pax} pax` };
   }
 
   function departsIn(days) {
@@ -79,71 +84,9 @@
     }
 
     const onList = () => /^\/leads\/?$/.test(root.location.pathname);
-    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-pq-guard');
+    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale');
     // FLE's own "Later On" list (saved leads) sits on this page too: the CRM-list tools below leave it alone.
     const inLater = (el) => Boolean(el && el.closest && el.closest('#fle-later-pane'));
-
-    // ---- "PQ not sent" failsafe ----
-    // A CRM glitch once dropped leads of every status into the "PQ not sent" list. A lead only
-    // belongs there while its status (far-right column) still reads "Assigned no PQ". On that list,
-    // FLE hides any row whose status says something else, and shows a small count of what it hid, so
-    // a miscategorised lead can't be worked by mistake. Fail open: a row whose status can't be read
-    // is left visible.
-    const WRONG_PQ = 'data-flx-wrongpq';
-    const onPqNotSent = () => {
-      const view = new URLSearchParams(root.location.search).get('view');
-      return !view || view === 'pq-not-sent'; // the default landing list is PQ not sent
-    };
-    // The Status column, found by its header (the far-right "Status"). No such header → the failsafe
-    // stays off, so it never hides a row on a page whose columns it can't read.
-    function statusColumnIndex() {
-      const heads = [...document.querySelectorAll('thead th, thead td, [role="columnheader"]')].filter((h) => !inLater(h));
-      for (let i = 0; i < heads.length; i += 1) {
-        if (/^status$/i.test((heads[i].textContent || '').replace(/\s+/g, ' ').trim())) return i;
-      }
-      return -1;
-    }
-    function statusText(row, index) {
-      const cells = row.children ? [...row.children] : [];
-      const cell = index >= 0 && index < cells.length ? cells[index] : null;
-      return cell ? (cell.textContent || '').replace(/\s+/g, ' ').trim() : '';
-    }
-    function guardPqNotSent() {
-      const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => !inLater(row) && row.querySelector && row.querySelector('a[href^="/leads/"]'));
-      const index = statusColumnIndex();
-      const guarding = onPqNotSent() && index >= 0;
-      let hidden = 0;
-      for (const row of rows) {
-        const wrong = guarding && (() => {
-          const status = statusText(row, index);
-          return status && !/^assigned no pq$/i.test(status);
-        })();
-        if (wrong) {
-          hidden += 1;
-          if (!row.hasAttribute(WRONG_PQ)) row.setAttribute(WRONG_PQ, '');
-        } else if (row.hasAttribute(WRONG_PQ)) {
-          row.removeAttribute(WRONG_PQ);
-        }
-      }
-      banner(hidden);
-    }
-    function banner(hidden) {
-      let bar = document.querySelector('.flx-pq-guard');
-      if (!hidden) {
-        if (bar) bar.remove();
-        return;
-      }
-      if (!bar) {
-        bar = document.createElement('div');
-        bar.className = 'flx-pq-guard';
-        bar.setAttribute('role', 'status');
-      }
-      const text = `FLE hid ${hidden} lead${hidden === 1 ? '' : 's'} here that ${hidden === 1 ? "isn't" : "aren't"} “Assigned no PQ”. Reload or check another list to see ${hidden === 1 ? 'it' : 'them'}.`;
-      if (bar.textContent !== text) bar.textContent = text;
-      const anchor = [...document.querySelectorAll('table, [role="table"], tbody')].filter((t) => !inLater(t))[0];
-      if (anchor && anchor.parentElement && bar.parentElement !== anchor.parentElement) anchor.parentElement.insertBefore(bar, anchor);
-      else if (!bar.parentElement) document.body.appendChild(bar);
-    }
 
     // The smallest element in a table row whose whole text is a request ("22-Dec-26 SEA-MRS-SEA (Ax1)").
     function requestCells() {
@@ -195,6 +138,12 @@
         fire.textContent = '🔥';
         fire.title = departsIn(info.days);
         mine.append(fire, ' ');
+      } else if (info.past) {
+        const skull = document.createElement('span');
+        skull.className = 'flx-req-past';
+        skull.textContent = '☠️';
+        skull.title = info.days === -1 ? 'Departure date was yesterday' : `Departure date was ${-info.days} days ago`;
+        mine.append(skull, ' ');
       }
       mine.append(`${info.dateText} · ${info.route} · `);
       const pax = document.createElement('span');
@@ -294,18 +243,234 @@
       return button;
     }
 
+
+    // ---- Rows, columns, the view ----
+    const listView = () => new URLSearchParams(root.location.search).get('view') || 'pq-not-sent';
+    function leadRows() {
+      const out = [];
+      for (const row of document.querySelectorAll('tbody tr')) {
+        if (inLater(row)) continue;
+        const link = row.querySelector('a[href^="/leads/"]');
+        const m = link && /^\/leads\/(\d{4,12})\/?$/.exec(link.getAttribute('href') || '');
+        if (m) out.push({ row, id: m[1] });
+      }
+      return out;
+    }
+    const columns = new WeakMap(); // table → { client, status, assigned }
+    function columnsOf(row) {
+      const table = row.closest('table');
+      if (!table) return {};
+      const heads = [...table.querySelectorAll('thead th')].map((h) => (h.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase());
+      const key = heads.join('|');
+      const known = columns.get(table);
+      if (known && known.key === key) return known;
+      const found = { key, client: heads.indexOf('client'), status: heads.indexOf('status'), assigned: heads.indexOf('assigned on') };
+      columns.set(table, found);
+      return found;
+    }
+    const cellText = (row, index) => (index >= 0 && row.cells[index] ? (row.cells[index].innerText || row.cells[index].textContent || '').replace(/\s+/g, ' ').trim() : '');
+
+    // ---- Good time to call: a dot by each row's call button (Client timezone switch in the menu) ----
+    const DOT = 'flx-call-dot';
+    function hourIn(zone, at) {
+      try {
+        return Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(at)) % 24;
+      } catch (_error) {
+        return null;
+      }
+    }
+    function callDots(rows, now) {
+      const clock = root.FlyClientTime;
+      const on = Boolean(clock) && (!root.FlFeatures || root.FlFeatures.on('clientTime'));
+      for (const { row } of rows) {
+        const tel = row.querySelector('a[href^="tel:"]');
+        let dot = row.querySelector(`.${DOT}`);
+        let zone = null;
+        if (on && tel) {
+          try {
+            zone = clock.lookup(tel.getAttribute('href')).zone;
+          } catch (_error) {
+            zone = null;
+          }
+        }
+        const hour = zone ? hourIn(zone, now) : null;
+        if (hour === null) {
+          if (dot) dot.remove();
+          continue;
+        }
+        const good = hour >= 9 && hour < 20;
+        const title = `${clock.timeText(zone, now)} for the client: ${good ? 'a good time to call' : hour < 9 ? 'too early to call' : 'late to call'}`;
+        if (!dot) {
+          dot = document.createElement('span');
+          dot.className = DOT;
+          dot.setAttribute('role', 'img');
+        }
+        if (dot.getAttribute('data-good') !== String(good)) dot.setAttribute('data-good', String(good));
+        if (dot.title !== title) {
+          dot.title = title;
+          dot.setAttribute('aria-label', title);
+        }
+        if (dot.nextElementSibling !== tel) tel.before(dot);
+      }
+    }
+
+    // ---- Saved data: follow-up dates, PQ dates, client names, 🔥 leads with no PQ ----
+    const FOLLOW_PREFIX = 'fleSentFollowOn:'; // fle-sent-follow-trial.js
+    const PQ_DATE_PREFIX = 'flxPqDate:'; // crm-extras.js (newest PQ date seen on the lead)
+    const NAMES_KEY = 'flxLeadNames'; // { id: client name } for the menu's Today list
+    const NO_PQ_KEY = 'flxTodayNoPq'; // { day, at, items } 🔥 rows last seen on PQ not sent
+    const STALE_DAYS = 3;
+    let store = null;
+    try {
+      store = root.chrome && root.chrome.storage && root.chrome.storage.local ? root.chrome.storage.local : null;
+    } catch (_error) {
+      store = null;
+    }
+    const saved = { follow: new Map(), pqDate: new Map() };
+    const asking = new Set();
+    function fetchSaved(ids) {
+      if (!store) return;
+      const keys = [];
+      for (const id of ids) {
+        if (!saved.follow.has(id) && !asking.has(FOLLOW_PREFIX + id)) keys.push(FOLLOW_PREFIX + id);
+        if (!saved.pqDate.has(id) && !asking.has(PQ_DATE_PREFIX + id)) keys.push(PQ_DATE_PREFIX + id);
+      }
+      if (!keys.length) return;
+      keys.forEach((k) => asking.add(k));
+      store.get(keys).then((items) => {
+        for (const k of keys) {
+          const value = typeof items[k] === 'string' ? items[k] : '';
+          if (k.startsWith(FOLLOW_PREFIX)) saved.follow.set(k.slice(FOLLOW_PREFIX.length), value);
+          else saved.pqDate.set(k.slice(PQ_DATE_PREFIX.length), value);
+        }
+      }).catch(() => null).finally(() => {
+        keys.forEach((k) => asking.delete(k));
+        soon();
+      });
+    }
+    try {
+      root.chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local') return;
+        let touched = false;
+        for (const [k, v] of Object.entries(changes)) {
+          const value = v && typeof v.newValue === 'string' ? v.newValue : '';
+          if (k.startsWith(FOLLOW_PREFIX)) { saved.follow.set(k.slice(FOLLOW_PREFIX.length), value); touched = true; }
+          if (k.startsWith(PQ_DATE_PREFIX)) { saved.pqDate.set(k.slice(PQ_DATE_PREFIX.length), value); touched = true; }
+        }
+        if (touched) soon();
+      });
+    } catch (_error) {
+      // no storage events (FLE was updated): marks update on the next change
+    }
+
+    let names = null; // loaded once, then merged
+    let namesWritten = '';
+    function saveNames(rows) {
+      if (!store) return;
+      const seen = {};
+      for (const { row, id } of rows) {
+        const name = cellText(row, columnsOf(row).client).slice(0, 60);
+        if (name) seen[id] = name;
+      }
+      if (!Object.keys(seen).length) return;
+      if (names === null) {
+        names = {};
+        store.get(NAMES_KEY).then((got) => {
+          names = Object.assign({}, (got && got[NAMES_KEY]) || {}, names);
+          saveNames(rows);
+        }).catch(() => null);
+        return;
+      }
+      let changed = false;
+      for (const [id, name] of Object.entries(seen)) {
+        if (names[id] !== name) {
+          delete names[id];
+          names[id] = name; // newest last
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      const ids = Object.keys(names);
+      if (ids.length > 800) for (const id of ids.slice(0, ids.length - 800)) delete names[id];
+      const text = JSON.stringify(names);
+      if (text === namesWritten) return;
+      namesWritten = text;
+      store.set({ [NAMES_KEY]: names }).catch(() => null);
+    }
+
+    const cairoDay = (at) => {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at).map((x) => [x.type, x.value]));
+      return `${p.year}-${p.month}-${p.day}`;
+    };
+    let noPqWritten = '';
+    // The 🔥 leads on "PQ not sent" (the page you're looking at), for the menu's Today list.
+    function saveNoPq(rows, infoOf, now) {
+      if (!store || listView() !== 'pq-not-sent' || !rows.length) return;
+      const items = [];
+      for (const { row, id } of rows) {
+        const info = infoOf.get(row);
+        if (!info || !info.hot) continue;
+        items.push({ id, name: cellText(row, columnsOf(row).client).slice(0, 60), when: info.dateText, route: info.route, days: info.days });
+      }
+      const day = cairoDay(now);
+      const text = JSON.stringify([day, items]);
+      if (text === noPqWritten) return;
+      noPqWritten = text;
+      store.set({ [NO_PQ_KEY]: { day, at: now.getTime(), items } }).catch(() => null);
+    }
+
+    // ---- "⏳ No follow-up": PQ sent 3+ days ago, no follow-up date ----
+    const STALE = 'flx-stale';
+    function isoDayNumber(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+      return m ? dayNumber(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+    }
+    function assignedDayNumber(text) {
+      const m = /^(\d{1,2})-(\d{1,2})-(\d{4})\b/.exec(text || ''); // 20-12-2026 16:17 (day first)
+      return m ? dayNumber(Number(m[3]), Number(m[2]), Number(m[1])) : null;
+    }
+    function staleMarks(rows, now) {
+      const onSent = listView() === 'pq-sent';
+      if (onSent) fetchSaved(rows.map((r) => r.id));
+      const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      for (const { row, id } of rows) {
+        let mark = row.querySelector(`.${STALE}`);
+        let title = '';
+        if (onSent && saved.follow.has(id) && saved.pqDate.has(id) && !saved.follow.get(id)) {
+          const cols = columnsOf(row);
+          const pq = isoDayNumber(saved.pqDate.get(id));
+          const from = pq !== null ? pq : assignedDayNumber(cellText(row, cols.assigned));
+          const age = from === null ? null : today - from;
+          if (age !== null && age >= STALE_DAYS) {
+            title = pq !== null
+              ? `PQ sent ${age} days ago and no follow-up date set`
+              : `Assigned ${age} days ago and no follow-up date set (open the lead once so FLE sees the PQ's date)`;
+          }
+        }
+        const cell = title ? row.cells[columnsOf(row).status] || row.cells[row.cells.length - 1] : null;
+        if (!cell) {
+          if (mark) mark.remove();
+          continue;
+        }
+        if (!mark) {
+          mark = document.createElement('span');
+          mark.className = STALE;
+          mark.textContent = '⏳ No follow-up';
+        }
+        if (mark.title !== title) mark.title = title;
+        if (mark.parentElement !== cell) cell.append(mark);
+      }
+    }
+
     function refresh() {
       if (!onList()) {
         const button = document.querySelector('.flx-hot-only');
         if (button) button.remove();
-        const bar = document.querySelector('.flx-pq-guard');
-        if (bar) bar.remove();
-        for (const row of document.querySelectorAll(`[${WRONG_PQ}]`)) row.removeAttribute(WRONG_PQ);
         return;
       }
-      guardPqNotSent();
       const today = new Date();
       const hotRows = new Set();
+      const infoOf = new Map();
       for (const { row, cell } of requestCells()) {
         const source = originalText(cell);
         const info = parseRequest(source, today);
@@ -314,8 +479,14 @@
           continue;
         }
         render(cell, info, source);
+        infoOf.set(row, info);
         if (info.hot) hotRows.add(row);
       }
+      const rows = leadRows();
+      callDots(rows, today);
+      staleMarks(rows, today);
+      saveNames(rows);
+      saveNoPq(rows, infoOf, today);
       // Every lead row that isn't departing within 20 days (or whose details can't be read) is "cold".
       for (const row of document.querySelectorAll('tbody tr, [role="row"]')) {
         if (inLater(row) || !row.querySelector('a[href^="/leads/"]')) continue;
@@ -346,7 +517,8 @@
       if (records.every((r) => r.target.nodeType === 1 ? own(r.target) : own(r.target.parentElement || document.body))) return;
       soon();
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-    root.setInterval(refresh, 60000); // the 🔥 follows the date when the list stays open past midnight
+    root.setInterval(refresh, 60000); // the 🔥 follows the date when the list stays open past midnight; dots follow the clock
+    root.addEventListener('flx-features', soon); // Client timezone switched on / off
     let lastPath = root.location.pathname;
     root.setInterval(() => {
       if (root.location.pathname !== lastPath) {

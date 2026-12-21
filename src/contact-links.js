@@ -14,9 +14,10 @@
   // Also adds Call and Text icons next to the phone number (Text opens a new
   // RingCentral text to that number: rcapp://r/sms?type=new&number=...).
   //
-  // Makes the lead's phone number and email clickable: the phone opens
-  // tel:+15805121822 (RingCentral, like the CRM's own call button) and the
-  // email opens mailto:name@example.com. The CRM's page is not restructured:
+  // Makes the lead's phone number and email clickable: clicking the number copies it the way
+  // RingCentral's search takes it ("+1 917 579 8566") and brings the RingCentral app to the
+  // front, ready to paste in Phone → Calls (RingCentral has no link to its call list); the
+  // email opens Gmail, searched for the address. The CRM's page is not restructured:
   // the element showing the number or email only gets a marker attribute,
   // and clicks on it are handled here.
   const MARK = 'data-flx-contact';
@@ -77,6 +78,16 @@
     if (digits.length === 11 && digits.startsWith('1')) return `tel:+${digits}`;
     return `tel:${digits}`;
   }
+
+  // How RingCentral's search shows a number: "+1 917 579 8566" (other countries: "+44…" digits).
+  function ringCentralSearchText(telHref) {
+    const digits = String(telHref || '').replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('1')) return `+1 ${digits.slice(1, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+    return String(telHref || '').includes('+') ? `+${digits}` : digits;
+  }
+
+  // RingCentral desktop app: the Phone section (brings the app to the front).
+  const RINGCENTRAL_PHONE_HREF = 'rcapp://r/dialer';
 
   // RingCentral desktop app: new text to this number.
   function ringCentralTextHref(telHref) {
@@ -474,6 +485,54 @@
       if (scanTimer === null) scanTimer = root.setTimeout(scan, SCAN_DELAY_MS);
     }
 
+    function copyText(text) {
+      const fallback = () => {
+        const area = documentObject.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        documentObject.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try {
+          ok = documentObject.execCommand('copy');
+        } catch (_error) {
+          ok = false;
+        }
+        area.remove();
+        return ok;
+      };
+      const clipboard = root.navigator && root.navigator.clipboard;
+      if (clipboard && typeof clipboard.writeText === 'function') return clipboard.writeText(text).then(() => true, () => fallback());
+      return Promise.resolve(fallback());
+    }
+
+    // A small note under the number for a few seconds.
+    function note(element, text) {
+      const old = documentObject.getElementById('flx-phone-note');
+      if (old) old.remove();
+      const box = documentObject.createElement('div');
+      box.id = 'flx-phone-note';
+      box.setAttribute('role', 'status');
+      box.textContent = text;
+      const rect = element.getBoundingClientRect();
+      box.style.cssText =
+        `position:fixed;left:${Math.max(8, rect.left)}px;top:${rect.bottom + 6}px;z-index:2147483647;max-width:340px;` +
+        'padding:7px 11px;border-radius:8px;background:#1f2329;color:#fff;font:500 12.5px/1.35 Arial,Helvetica,sans-serif;' +
+        'box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none';
+      documentObject.body.appendChild(box);
+      root.setTimeout(() => box.remove(), 4000);
+    }
+
+    // Clicking the number: copy it for RingCentral's search and bring RingCentral up.
+    function lookUpCalls(element, telHref) {
+      const text = ringCentralSearchText(telHref);
+      copyText(text).then((ok) => {
+        note(element, ok ? `Copied ${text}. In RingCentral: Calls, then paste (Ctrl+V).` : 'Couldn’t copy the number');
+        if (ok) openLink(RINGCENTRAL_PHONE_HREF);
+      });
+    }
+
     function openLink(href) {
       // Same as clicking a tel: / mailto: link, like the CRM's call button.
       const link = documentObject.createElement('a');
@@ -545,8 +604,6 @@
       const target = event.target && event.target.nodeType === 1 ? event.target : null;
       const element = target && target.closest(`[${MARK}]`);
       if (!element) return;
-      if ((element.getAttribute(MARK) || '').startsWith('tel:')) return; // the number is plain text; use the Call icon
-
       if (clickTimer !== null) {
         root.clearTimeout(clickTimer);
         clickTimer = null;
@@ -559,7 +616,8 @@
         const selection = root.getSelection && root.getSelection();
         if (selection && !selection.isCollapsed && normalized(selection.toString())) return; // selecting to copy
         if (!element.isConnected || element.getAttribute(MARK) !== href) return;
-        open(href);
+        if (href.startsWith('tel:')) lookUpCalls(element, href);
+        else open(href);
       }, DOUBLE_CLICK_MS);
     }
 
@@ -583,5 +641,5 @@
     return { scan };
   }
 
-  return Object.freeze({ MARK, contactHref, findContacts, findEnvelope, findName, speakable, ringCentralTextHref, start });
+  return Object.freeze({ MARK, contactHref, findContacts, findEnvelope, findName, speakable, ringCentralTextHref, ringCentralSearchText, start });
 });

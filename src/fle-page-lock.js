@@ -1,3 +1,30 @@
+// Light / dark like the CRM (fle-gate.js keeps the CRM's mode); the computer's setting until then.
+(() => {
+  const apply = (theme) => {
+    if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
+  };
+  try {
+    apply(localStorage.getItem('flxCrmTheme'));
+  } catch (_error) {
+    // no page storage: the stored mode below still applies
+  }
+  try {
+    chrome.storage.local.get('flxCrmTheme', (got) => {
+      const theme = got && got.flxCrmTheme;
+      apply(theme);
+      try {
+        if (theme) localStorage.setItem('flxCrmTheme', theme);
+      } catch (_error) {
+        // fine
+      }
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.flxCrmTheme) apply(changes.flxCrmTheme.newValue);
+    });
+  } catch (_error) {
+    // FLE was updated: keep the current look
+  }
+})();
 // FLE's own pages (Templates, Blast): covered with the reason when FLE is turned off, with a Sign in
 // button when a Fly Luxury sign-in is what's missing. Uncovers itself as soon as FLE is on.
 (() => {

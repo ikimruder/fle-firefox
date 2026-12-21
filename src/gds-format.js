@@ -484,6 +484,146 @@
     return { groups, labels, titles, flagged, problem };
   }
 
+
+  // ---------- a saved PQ's *IA (+ VI*) → flights, then OB / IB ----------
+  // *IA:  "1 BA 192I 15MAR M DFWLHR*SS1 1015P 1215P /DCBA /E"   (arrival date only sometimes: "935A 22SEP")
+  // VI*:  "1 BA 192 15MAR DFW LHR 1015P 1215P¥1 D 351 9.0 4750 N"  (¥1 = lands the next day; 9.0 = 9h00 in the air)
+  // No year in either: the first flight is this year unless that's more than 60 days ago (then next
+  // year), and each later flight is on or after the one before. The landing day comes from *IA's
+  // arrival date, else VI*'s ¥, else the time zones (a flight can't land before it takes off).
+  const PQ_IA = /^\s*\d{1,2}\s*([A-Z0-9]{2})\s*(\d{1,4})([A-Z])\s+(\d{1,2})([A-Z]{3})\s+(?:[A-Z]\s+)?([A-Z]{3})([A-Z]{3})\s*\*?\s*(?:[A-Z]{2}\d{1,2})?\s+(\d{1,4}[APNM])\s+(\d{1,4}[APNM])(?:\s*[¥#+]\s*(-?\d))?(?:\s+(\d{1,2})([A-Z]{3})\b)?/;
+  const PQ_VI = /^\s*\d{1,2}\s+([A-Z0-9]{2})\s*\*?\s*(\d{1,4})\s+(\d{1,2})([A-Z]{3})\s+([A-Z]{3})\s+([A-Z]{3})\s+(\d{1,4}[APNM])\s+(\d{1,4}[APNM])(?:\s*[¥#]\s*(-?\d))?(.*)$/;
+
+  function pqClock(text) {
+    const m = /^(\d{1,4})([APNM])$/.exec(text || '');
+    if (!m) return null;
+    const digits = m[1];
+    let h = digits.length <= 2 ? Number(digits) : Number(digits.slice(0, -2));
+    const min = digits.length <= 2 ? 0 : Number(digits.slice(-2));
+    if (h > 12 || min > 59) return null;
+    if (m[2] === 'N') h = 12;
+    else if (m[2] === 'M') h = 0;
+    else if (m[2] === 'A') h = h === 12 ? 0 : h;
+    else h = h === 12 ? 12 : h + 12;
+    return { h, min };
+  }
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const isoOf = (day, clock) => {
+    const d = new Date(day * 86400000);
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(clock.h)}:${pad2(clock.min)}`;
+  };
+  // "15MAR" → day number in the year that keeps the trip in order (see above).
+  function pqDay(dd, mon, notBefore) {
+    const month = MONTHS.indexOf(mon);
+    if (month < 0) return null;
+    const ref = new Date(notBefore * 86400000).getUTCFullYear();
+    for (const y of [ref, ref + 1]) {
+      const n = Math.round(Date.UTC(y, month, Number(dd)) / 86400000);
+      if (new Date(n * 86400000).getUTCMonth() === month && n >= notBefore) return n;
+    }
+    return null;
+  }
+
+  // → { segments, problem }  (segments: { carrier, flight, cls, origin, dest, departure, arrival })
+  function fromStarIA(iaText, viText, today) {
+    const now = today instanceof Date ? today : new Date();
+    const todayN = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+    const lines = (text) => String(text || '').toUpperCase().replace(/\r/g, '').split('\n');
+    const vi = [];
+    for (const line of lines(viText)) {
+      const m = PQ_VI.exec(line);
+      if (!m) continue;
+      const elapsed = /(?:^|\s)(\d{1,2})\.(\d{1,2})(?=\s|$)/.exec(m[10] || '');
+      vi.push({ key: `${m[1]}${Number(m[2])}|${Number(m[3])}${m[4]}|${m[5]}${m[6]}`, plus: m[9] == null ? null : Number(m[9]),
+        elapsed: elapsed ? Number(elapsed[1]) * 60 + Number(elapsed[2].padEnd(2, '0')) : null });
+    }
+    const segments = [];
+    let problem = null;
+    let notBefore = todayN - 60;
+    for (const line of lines(iaText)) {
+      const m = PQ_IA.exec(line);
+      if (!m) continue;
+      const [, carrier, flightNo, cls, dd, mon, origin, dest, depText, arrText, plusText, arrDd, arrMon] = m;
+      const dep = pqClock(depText);
+      const arr = pqClock(arrText);
+      const day = pqDay(dd, mon, notBefore);
+      if (!dep || !arr || day === null) return { segments: [], problem: `Couldn’t read the *IA line “${line.trim().slice(0, 40)}”.` };
+      notBefore = day;
+      const flight = String(Number(flightNo));
+      const v = vi.find((x) => x.key === `${carrier}${flight}|${Number(dd)}${mon}|${origin}${dest}`);
+      let plus = null;
+      if (arrDd) {
+        const a = pqDay(arrDd, arrMon, day - 1);
+        if (a !== null) plus = a - day;
+      }
+      if (plus === null && plusText != null) plus = Number(plusText);
+      if (v && v.plus !== null && plus !== null && v.plus !== plus) {
+        problem = problem || `The *IA and VI* disagree about which day ${carrier}${flight} lands. Check the itinerary.`;
+      }
+      if (plus === null && v && v.plus !== null) plus = v.plus;
+      if (plus === null) {
+        // From the time zones: the first landing day that gives a believable flight time
+        // (closest to VI*'s flight time when there is one).
+        const depUtc = utcMinutes(isoOf(day, dep), origin);
+        let best = null;
+        for (const p of [0, 1, 2, -1]) {
+          const mins = utcMinutes(isoOf(day + p, arr), dest) - depUtc;
+          if (!(mins >= 20 && mins <= 22 * 60)) continue;
+          const miss = v && v.elapsed !== null ? Math.abs(mins - v.elapsed) : 0;
+          if (best === null || miss < best.miss) best = { p, miss };
+          if (!v || v.elapsed === null) break;
+        }
+        plus = best ? best.p : 0;
+      }
+      segments.push({ carrier, flight, cls, origin, dest, departure: isoOf(day, dep), arrival: isoOf(day + plus, arr) });
+    }
+    if (!segments.length) return { segments, problem: 'No flights found in the *IA.' };
+    return { segments, problem };
+  }
+
+  // A saved PQ's legs: a flight continues a leg when it leaves from the airport the last one landed
+  // at, within 24 hours (real time, across time zones), and doesn't head back to an airport already
+  // on that leg. Two legs that end where the trip started (same city) are OB / IB; anything else is
+  // named by its cities. → { groups, labels, titles, problem }
+  function pqDirections(segments, cityOf) {
+    const city = (code) => (typeof cityOf === 'function' && cityOf(code)) || code;
+    const groups = [];
+    let problem = null;
+    let visited = null;
+    segments.forEach((seg, i) => {
+      const prev = segments[i - 1];
+      let starts = !prev;
+      if (prev) {
+        const wait = utcMinutes(seg.departure, seg.origin) - utcMinutes(prev.arrival, prev.dest);
+        if (seg.origin === prev.dest && Number.isFinite(wait) && wait < -60 && !problem) {
+          problem = `The times go backwards (${flightName(prev)}, then ${flightName(seg)}). Check the itinerary.`;
+        }
+        starts = seg.origin !== prev.dest || !(wait >= 0 && wait < 24 * 60) || visited.has(seg.dest);
+      }
+      if (starts) {
+        groups.push([]);
+        visited = new Set([seg.origin]);
+      }
+      groups[groups.length - 1].push(seg);
+      visited.add(seg.dest);
+    });
+    for (let g = 1; g < groups.length && !problem; g += 1) {
+      const a = parseDate(groups[g - 1][0].departure);
+      const b = parseDate(groups[g][0].departure);
+      if (a && b && dayNumber(b) < dayNumber(a)) problem = 'A later leg leaves before an earlier one. Check the itinerary.';
+    }
+    const pairs = groups.map(journeyLabel);
+    let labels;
+    if (groups.length === 1) labels = ['OB'];
+    else if (groups.length === 2 && city(groups[1][groups[1].length - 1].dest) === city(groups[0][0].origin)) labels = ['OB', 'IB'];
+    else labels = pairs;
+    const titles = groups.map((group, index) => {
+      const date = parseDate(group[0].departure);
+      return `${labels[index]} (${pairs[index]}${date ? ` · ${sabreDate(date)}` : ''}): ${group.map(flightName).join(', ')}`;
+    });
+    return { groups, labels, titles, problem };
+  }
+
   // Dates in the past, or more than a year away (airlines sell about 11 months ahead): likely a mistake.
   function dateWarning(itinerary, today) {
     const now = today instanceof Date ? today : new Date();
@@ -856,6 +996,8 @@
     formatAvailability,
     journeyLabel,
     directions,
+    fromStarIA,
+    pqDirections,
     turnaroundIndex,
     dateWarning,
     arrivalIso,

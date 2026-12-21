@@ -9,6 +9,11 @@
 .flx-req-fire {
   cursor: default;
 }
+.flx-req-past {
+  cursor: default;
+  opacity: 0.4;
+  filter: grayscale(1);
+}
 .flx-req-many {
   color: #d93025 !important;
   font-weight: 600 !important;
@@ -35,16 +40,17 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
   padding: 0 16px !important;
   border: 0 !important;
   border-radius: 6px !important;
-  background: #f1f4f8 !important;
-  color: #2b3a4a !important;
+  background: var(--flx-soft,#f1f4f8) !important;
+  color: var(--flx-text,#2b3a4a) !important;
   font: inherit !important;
 }
 .flx-hot-only[aria-pressed="true"] {
-  background: #fde7d9 !important;
-  color: #b4400f !important;
+  background: var(--flx-orange-soft,#fde7d9) !important;
+  color: var(--flx-warn-text,#b4400f) !important;
   box-shadow: inset 0 0 0 1px #f0a37a !important;
 }
-
-/* "PQ not sent" failsafe: hide miscategorised rows, and a small notice above the table */
-tr[data-flx-wrongpq], [role="row"][data-flx-wrongpq] { display: none !important; }
-.flx-pq-guard { margin: 10px 14px; padding: 8px 12px; border-radius: 8px; background: #fbe9e7; color: #9b3b2e; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; border: 1px solid #f3c9c0; }
+/* Good time to call: green 9 AM–8 PM for the client, grey otherwise (leads-list.js) */
+.flx-call-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b0b5ba; vertical-align: middle; cursor: default; }
+.flx-call-dot[data-good="true"] { background: #1e8e3e; box-shadow: 0 0 0 2px rgba(30, 142, 62, .18); }
+/* PQ sent 3+ days ago, no follow-up date */
+.flx-stale { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#a15c00) !important; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: default; vertical-align: middle; }

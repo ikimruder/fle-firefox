@@ -80,8 +80,8 @@
   /* Fallback (light theme). basis-req.js copies the Save button's actual look. */
   border: 1px solid transparent;
   border-radius: 4px;
-  background: #eef7fb;
-  color: #1d2b34;
+  background: var(--flx-soft,#eef7fb);
+  color: var(--flx-text,#1d2b34);
   font: inherit;
   font-size: 11px;
   font-weight: 500;
@@ -110,10 +110,10 @@
   max-width: 320px;
   margin: 0;
   padding: 3px 7px;
-  border: 1px solid #767676;
+  border: 1px solid var(--flx-line,#767676);
   border-radius: 0;
-  background: #fff;
-  color: #1a1a1a;
+  background: var(--flx-surface,#fff);
+  color: var(--flx-text,#1a1a1a);
   box-shadow: 1px 2px 4px rgba(0, 0, 0, 0.25);
   font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
   font-size: 12px;
@@ -125,11 +125,13 @@
 
 /* ---------- Clickable phone / email (contact-links.js) ---------- */
 
-[data-flx-contact^="mailto:"] {
+[data-flx-contact^="mailto:"],
+[data-flx-contact^="tel:"] {
   cursor: pointer !important;
 }
 
-[data-flx-contact^="mailto:"]:hover {
+[data-flx-contact^="mailto:"]:hover,
+[data-flx-contact^="tel:"]:hover {
   text-decoration: underline !important;
   text-underline-offset: 2px;
 }

@@ -63,10 +63,13 @@ const GUARD = (() => {
       'lead-drop.js',
       'lead-unstick.js',
       'keepalive.js',
+      'remind-time.js',
       'fle-later-on.js',
       'fle-sent-follow-trial.js',
       'airport-tz-data.js',
-      'fle-compare-quotes.js'
+      'fle-compare-quotes.js',
+      'gds-format.js',
+      'pq-avail.js'
     ],
     css: [
       'matrix.css',
@@ -75,7 +78,8 @@ const GUARD = (() => {
       'text-templates.css',
       'email-templates.css',
       'blast.css',
-      'leads-list.css'
+      'leads-list.css',
+      'fle-dark.css'
     ]
   },
   {
@@ -222,6 +226,17 @@ const GUARD = (() => {
     css: [
       'flightconnections-quiet.css'
     ]
+  },
+  {
+    id: 'fle-13',
+    matches: [
+      'https://www.kayak.com/flights/*',
+      'https://kayak.com/flights/*'
+    ],
+    runAt: 'document_idle',
+    js: [
+      'kayak-tidy.js'
+    ]
   }
 ];
 
@@ -307,6 +322,7 @@ const GUARD = (() => {
     await chrome.storage.session.set({ [KEYS.token]: { token: got.token, expiresAt: got.expiresAt } });
     await chrome.storage.local.set({ [KEYS.account]: { email: got.email, name: got.name, at: Date.now() } });
     await apply();
+    checkIn(true);
     return { ok: true, email: got.email };
   }
 
@@ -330,6 +346,52 @@ const GUARD = (() => {
       return got.token;
     } catch (_error) {
       return null;
+    }
+  }
+
+  // ---------- People list (Evan's Apps Script; its address is "roster" in the control file) ----------
+  // Each copy checks in about once a day (name, email, version, browser), so Admin access can show
+  // who uses what. The script asks Google whose token it is, so nobody can check in as someone else.
+  const ADMIN_EMAIL = 'evan@flyluxury.com';
+  const ROSTER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+  const CHECKIN_EVERY_MS = 20 * 60 * 60 * 1000;
+  const rosterOf = (control) => (control && ROSTER.test(String(control.roster || '')) ? String(control.roster) : '');
+  async function askRoster(address, body) {
+    const response = await fetch(address, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    return data && typeof data === 'object' ? data : null;
+  }
+  async function checkIn(force) {
+    try {
+      const stored = await chrome.storage.local.get([KEYS.control, KEYS.account, 'flxCheckin']);
+      const address = rosterOf(stored[KEYS.control] && stored[KEYS.control].data);
+      const account = stored[KEYS.account];
+      if (!address || !account || !isFlyLuxury(account.email)) return false;
+      const last = stored.flxCheckin || {};
+      if (!force && last.version === version() && last.email === account.email && Date.now() - (last.at || 0) < CHECKIN_EVERY_MS) return false;
+      const tok = await token();
+      if (!tok) return false;
+      const answer = await askRoster(address, { action: 'checkin', token: tok, name: account.name || '', version: version(), browser: BROWSER });
+      if (!answer || !answer.ok) return false;
+      await chrome.storage.local.set({ flxCheckin: { at: Date.now(), version: version(), email: account.email } });
+      return true;
+    } catch (_error) {
+      return false; // offline or the script is down: next time
+    }
+  }
+  // Admin access: the list (the script itself also answers only Evan).
+  async function people(url) {
+    try {
+      const stored = await chrome.storage.local.get([KEYS.control, KEYS.account]);
+      const account = stored[KEYS.account];
+      if (!account || String(account.email || '').toLowerCase() !== ADMIN_EMAIL) return { ok: false, error: 'not-allowed' };
+      const address = ROSTER.test(String(url || '')) ? String(url) : rosterOf(stored[KEYS.control] && stored[KEYS.control].data);
+      if (!address) return { ok: false, error: 'no-address' };
+      const tok = await token();
+      if (!tok) return { ok: false, error: 'not-signed-in' };
+      return (await askRoster(address, { action: 'list', token: tok })) || { ok: false, error: 'bad-answer' };
+    } catch (_error) {
+      return { ok: false, error: 'unreachable' };
     }
   }
 
@@ -389,7 +451,9 @@ const GUARD = (() => {
       if (JSON.stringify(stored[KEYS.lock] || null) !== JSON.stringify(lock)) await chrome.storage.local.set({ [KEYS.lock]: lock });
       if (JSON.stringify(stored[KEYS.update] || null) !== JSON.stringify(update)) await chrome.storage.local.set({ [KEYS.update]: update });
       if (chrome.action) {
-        chrome.action.setBadgeText({ text: lock ? '!' : '' }).catch(() => null);
+        // Unlocked: the icon shows how many follow-ups are due (background.js reminders).
+        if (!lock && self.FlyReminders) self.FlyReminders.badge(false);
+        else chrome.action.setBadgeText({ text: lock ? '!' : '' }).catch(() => null);
         if (lock) chrome.action.setBadgeBackgroundColor({ color: '#b3261e' }).catch(() => null);
       }
       return lock;
@@ -403,7 +467,9 @@ const GUARD = (() => {
 
   async function refresh() {
     await fetchControl();
-    return apply();
+    const lock = await apply();
+    checkIn(false); // about once a day, when the People list is set up
+    return lock;
   }
 
   chrome.runtime.onInstalled.addListener(() => {
@@ -441,6 +507,15 @@ const GUARD = (() => {
       );
       return true;
     }
+    if (message.type === 'flx-people') {
+      const fromAdmin = sender && sender.id === chrome.runtime.id && /\/cp\.html(?:[?#]|$)/.test(sender.url || '');
+      if (!fromAdmin) {
+        sendResponse({ ok: false, error: 'refused' });
+        return false;
+      }
+      people(message.url).then(sendResponse);
+      return true;
+    }
     if (message.type === 'flx-guard-refresh') {
       refresh().then((lock) => sendResponse({ lock }));
       return true;
@@ -448,6 +523,6 @@ const GUARD = (() => {
     return undefined;
   });
 
-  return Object.freeze({ KEYS, apply, refresh, token, signIn, isFlyLuxury, why });
+  return Object.freeze({ KEYS, apply, refresh, token, signIn, isFlyLuxury, why, checkIn });
 })();
 self.FlyGuard = GUARD;

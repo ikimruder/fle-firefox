@@ -59,7 +59,7 @@ function withBags(segments,luggage){
 }
 function bagBadge(text){
  const b=make("span","\ud83e\uddf3 "+text);
- b.style.cssText="display:inline-block;margin:3px 0 2px;padding:2px 6px;border-radius:4px;background:#eef5fa;color:#254b61;font-size:11px;font-weight:650";
+ b.style.cssText="display:inline-block;margin:3px 0 2px;padding:2px 6px;border-radius:4px;background:var(--flx-soft,#eef5fa);color:var(--flx-blue-text,#254b61);font-size:11px;font-weight:650";
  b.title="Baggage listed in this CRM quote";
  return b;
 }
@@ -100,7 +100,7 @@ function readQuotes(scope){
  }
  return [];
 }
-function controls(b){b.type="button";b.style.cssText="padding:7px 11px;background:#eaf2ec;color:#214d3a;border:1px solid #c9d8cd;border-radius:7px;cursor:pointer;font:inherit"}
+function controls(b){b.type="button";b.style.cssText="padding:7px 11px;background:var(--flx-green-soft,#eaf2ec);color:var(--flx-green-text,#214d3a);border:1px solid var(--flx-line,#c9d8cd);border-radius:7px;cursor:pointer;font:inherit"}
 function returnStart(segments){
  if(segments.length<2||segments[0].from!==segments.at(-1).to)return -1;
  const cuts=[];
@@ -150,7 +150,7 @@ function stopLabel(legs){
 function operatorRow(operator){
  const isDelta=/^DELTA AIR LINES\b/i.test(operator), isKlm=/^KLM\b(?!.*CITYHOPPER)/i.test(operator);
  const brand=isDelta?"delta":isKlm?"klm":"";
- const line=make("div");line.style.cssText="display:flex;align-items:center;gap:6px;margin-top:4px;color:#526859;font-size:11px";
+ const line=make("div");line.style.cssText="display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--flx-muted,#526859);font-size:11px";
  if(airlineImages[brand]){
   const owner=isDelta?"Delta Air Lines":"KLM";
   const img=make("img");img.src=airlineImages[brand];img.alt="Operated by "+owner;img.title=img.alt;
@@ -216,7 +216,7 @@ function tripMinutes(legs,year){
 }
 function durationBadge(label,min){
  const badge=make("div",min==null?label+" not verified":"\u23F1 "+label+": "+Math.floor(min/60)+"h "+String(min%60).padStart(2,"0")+"m");
- badge.style.cssText="margin:3px 0;color:#355a6c;font-size:11px;font-weight:650";
+ badge.style.cssText="margin:3px 0;color:var(--flx-blue-text,#355a6c);font-size:11px;font-weight:650";
  return badge;
 }
 
@@ -232,12 +232,12 @@ function marketingLogo(flight){
 }
 
 function renderQuote(q){
- const card=make("article");card.style.cssText="padding:12px;border:1px solid #dbe8df;border-radius:12px;background:#fff;min-width:0";
- const top=make("div");top.style.cssText="background:#edf7f0;border-radius:7px;padding:7px 9px;margin-bottom:8px";
- const heading=make("h3","PQ "+q.id);heading.style.cssText="font-size:12px;font-weight:700;color:#315b47;margin:0 0 2px";
- const price=make("strong",money(q.value));price.style.cssText="font-size:20px;line-height:1.15;color:#153d2b;display:block;margin-bottom:3px";
+ const card=make("article");card.style.cssText="padding:12px;border:1px solid var(--flx-line,#dbe8df);border-radius:12px;background:var(--flx-surface,#fff);min-width:0";
+ const top=make("div");top.style.cssText="background:var(--flx-green-soft,#edf7f0);border-radius:7px;padding:7px 9px;margin-bottom:8px";
+ const heading=make("h3","PQ "+q.id);heading.style.cssText="font-size:12px;font-weight:700;color:var(--flx-green-text,#315b47);margin:0 0 2px";
+ const price=make("strong",money(q.value));price.style.cssText="font-size:20px;line-height:1.15;color:var(--flx-green-text,#153d2b);display:block;margin-bottom:3px";
  const names={"BUSINESS":"Business","BUSINESS CLASS":"Business","PREMIUM ECONOMY":"Premium Economy","ECONOMY":"Economy","FIRST":"First Class","FIRST CLASS":"First Class"};
- const cabin=make("div","\u25C8 "+(q.cabin?"Quote cabin: "+(names[q.cabin.toUpperCase()]||q.cabin):"Cabin not listed"));cabin.style.cssText="font-size:12px;font-weight:700;color:#235541";
+ const cabin=make("div","\u25C8 "+(q.cabin?"Quote cabin: "+(names[q.cabin.toUpperCase()]||q.cabin):"Cabin not listed"));cabin.style.cssText="font-size:12px;font-weight:700;color:var(--flx-green-text,#235541)";
  const year=quoteYear(q.created),cross=returnStart(q.segments);
  const sides=cross>0?[["Outbound",q.segments.slice(0,cross)],["Return",q.segments.slice(cross)]]:[["Trip",q.segments]];
  const titleRow=make("div");titleRow.style.cssText="display:flex;justify-content:space-between;align-items:flex-start;gap:6px";
@@ -256,7 +256,7 @@ function renderQuote(q){
  priceRow.append(price,brands);top.append(priceRow);
  const facts=make("div");facts.style.cssText="display:grid;grid-template-columns:repeat("+sides.length+",minmax(0,1fr));gap:5px;margin-bottom:6px";
  for(const [label,part] of sides){
-  const side=make("div");side.style.cssText="background:#fff;border:1px solid #dfece2;border-radius:6px;padding:5px 7px";
+  const side=make("div");side.style.cssText="background:var(--flx-surface,#fff);border:1px solid var(--flx-line,#dfece2);border-radius:6px;padding:5px 7px";
   const mark=make("div");mark.style.cssText="font-size:10px;font-weight:750;white-space:nowrap";
   mark.append(directionPlane(label==="Return"),make("span",label));
   side.append(mark);
@@ -276,21 +276,21 @@ function renderQuote(q){
  q.segments.forEach((leg,i)=>{
    if(cross>0&&(i===0||i===cross)){
     const section=make("li");
-    section.style.cssText=i===cross?"list-style:none;border-top:2px solid #cfdfd5;padding:9px 0 6px;margin-top:12px":"list-style:none;padding:0 0 6px";
+    section.style.cssText=i===cross?"list-style:none;border-top:2px solid var(--flx-line,#cfdfd5);padding:9px 0 6px;margin-top:12px":"list-style:none;padding:0 0 6px";
     const label=make("strong",i===0?"Outbound":"Inbound / Return");
-    label.style.cssText="font-size:12px;color:#285640;letter-spacing:.02em";
-    section.append(directionPlane(i===cross),label);const cabinText=i===cross?cabins.back:cabins.out; if(cabinText){const tag=make("div",cabinText);tag.style.cssText="font-weight:700;font-size:11px;color:#235541";section.append(tag);}const bags=i===cross?backBags:outBags;if(bags){section.append(make("br"),bagBadge(bags));}list.append(section);
+    label.style.cssText="font-size:12px;color:var(--flx-green-text,#285640);letter-spacing:.02em";
+    section.append(directionPlane(i===cross),label);const cabinText=i===cross?cabins.back:cabins.out; if(cabinText){const tag=make("div",cabinText);tag.style.cssText="font-weight:700;font-size:11px;color:var(--flx-green-text,#235541)";section.append(tag);}const bags=i===cross?backBags:outBags;if(bags){section.append(make("br"),bagBadge(bags));}list.append(section);
    }
    const connection=i===cross?null:gap(q.segments[i-1],leg);
-   const line=make("li");line.style.cssText="margin:0 0 8px;font-size:12px;color:#334d40";
+   const line=make("li");line.style.cssText="margin:0 0 8px;font-size:12px;color:var(--flx-text,#334d40)";
    if(connection){
     const tag=make("div","\u23F1 "+airportName(leg.from)+" connection \u00B7 "+connection);
-    tag.style.cssText="background:#fff1d8;color:#6b470f;border-radius:5px;padding:4px 7px;margin-bottom:7px;font-size:11px;font-weight:700";
+    tag.style.cssText="background:var(--flx-amber-soft,#fff1d8);color:var(--flx-amber-text,#6b470f);border-radius:5px;padding:4px 7px;margin-bottom:7px;font-size:11px;font-weight:700";
     line.append(tag);
    }
    const flight=make("div");flight.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:6px";
-   const route=make("strong",airportName(leg.from)+" \u2192 "+airportName(leg.to));route.style.cssText="font-size:13px;color:#173c2c;overflow-wrap:anywhere";
-   const number=make("span",leg.flight);number.style.cssText="font-size:11px;color:#526859;white-space:nowrap";
+   const route=make("strong",airportName(leg.from)+" \u2192 "+airportName(leg.to));route.style.cssText="font-size:13px;color:var(--flx-green-text,#173c2c);overflow-wrap:anywhere";
+   const number=make("span",leg.flight);number.style.cssText="font-size:11px;color:var(--flx-muted,#526859);white-space:nowrap";
    const carrier=make("span");carrier.style.cssText="display:inline-flex;align-items:flex-end;flex-direction:column;gap:2px";const logo=marketingLogo(leg.flight);if(logo)carrier.append(logo);carrier.append(number);flight.append(route,carrier);line.append(flight);
    line.append(timeRow("Departs",leg.date,leg.depart?.label));
    line.append(durationBadge("Flight duration",flightMinutes(leg,year)));
@@ -299,7 +299,7 @@ function renderQuote(q){
    if(leg.operator)line.append(operatorRow(leg.operator));
    list.append(line);
  });
- const details=make("details");details.style.cssText="padding-top:6px;border-top:1px solid #dbe8df";const summary=make("summary","Flight details");summary.style.cssText="cursor:pointer;font-size:12px;font-weight:700;padding:3px 0";details.append(summary,list);card.append(details);return card;
+ const details=make("details");details.style.cssText="padding-top:6px;border-top:1px solid var(--flx-line,#dbe8df)";const summary=make("summary","Flight details");summary.style.cssText="cursor:pointer;font-size:12px;font-weight:700;padding:3px 0";details.append(summary,list);card.append(details);return card;
 }
 
 function profitFrom(text,currency){
@@ -317,7 +317,7 @@ function durationRank(q){
 }
 function rankQuotes(qs,cards,modal){
  const bar=make("div");bar.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0";
- const status=make("div");status.setAttribute("aria-live","polite");status.style.cssText="font-size:12px;color:#315b47";
+ const status=make("div");status.setAttribute("aria-live","polite");status.style.cssText="font-size:12px;color:var(--flx-green-text,#315b47)";
  const sameCurrency=qs[0].value&&qs.every(q=>q.value?.symbol===qs[0].value.symbol);
  const times=qs.map(durationRank);
  const available=[
@@ -339,7 +339,7 @@ function rankQuotes(qs,cards,modal){
     cards.forEach((card,i)=>{
      if(item.values[i]!==best)return;
      const tag=make("span",item.key);
-     tag.style.cssText="font-size:9px;font-weight:700;background:#d8eee0;color:#205b42;padding:2px 5px;border-radius:10px";
+     tag.style.cssText="font-size:9px;font-weight:700;background:var(--flx-green-soft,#d8eee0);color:var(--flx-green-text,#205b42);padding:2px 5px;border-radius:10px";
      card.querySelector(".fle-rank-badges")?.append(tag);
     });
    }
@@ -356,14 +356,14 @@ function rankQuotes(qs,cards,modal){
    status.textContent=active?active+": "+winners.join(", ")+(winners.length>1?" (tie)":""):"";
   });
  }
- const toolbar=make("div");toolbar.style.cssText="position:sticky;top:0;z-index:3;background:#fff;padding:3px 0 5px;border-bottom:1px solid #dce7df";toolbar.append(bar,status);modal.append(toolbar);
+ const toolbar=make("div");toolbar.style.cssText="position:sticky;top:0;z-index:3;background:var(--flx-surface,#fff);padding:3px 0 5px;border-bottom:1px solid var(--flx-line,#dce7df)";toolbar.append(bar,status);modal.append(toolbar);
 }
 
 function open(scope){
  const qs=readQuotes(scope);
  document.getElementById(dlgId)?.remove();
  const modal=make("dialog");modal.id=dlgId;modal.setAttribute("aria-label","Compare Quotes");
- modal.style.cssText="width:min(1350px,95vw);max-height:85vh;border:1px solid #d5ded7;border-radius:14px;padding:22px;color:#26352d;box-shadow:0 12px 38px #1234;overflow:auto";
+ modal.style.cssText="width:min(1350px,95vw);max-height:85vh;border:1px solid var(--flx-line,#d5ded7);border-radius:14px;padding:22px;color:var(--flx-text,#26352d);box-shadow:0 12px 38px #1234;overflow:auto";
  const x=make("button","Close");controls(x);x.style.float="right";x.addEventListener("click",()=>modal.close());
  modal.append(x,make("h2","Compare Quotes"));
  modal.addEventListener("close",()=>modal.remove(),{once:true});
@@ -386,7 +386,7 @@ function refresh(){timer=null;
  const head=scope&&[...scope.querySelectorAll("h1,h2,h3,h4,h5,[role=heading]")].find(n=>clean(escText(n)).toLowerCase()==="price quotes");
  let b=document.getElementById(btnId);
  if(!head){b?.remove();document.getElementById(dlgId)?.remove();return;}
- if(!b){b=make("button","Compare Quotes");b.id=btnId;b.type="button";b.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;background:#e8f5ee;color:#16835d;border-radius:6px;padding:4px 8px;min-height:28px;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;cursor:pointer;margin-inline-start:8px";b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();open(scope);});head.insertAdjacentElement("afterend",b);}
+ if(!b){b=make("button","Compare Quotes");b.id=btnId;b.type="button";b.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;background:var(--flx-green-soft,#e8f5ee);color:var(--flx-green-text,#16835d);border-radius:6px;padding:4px 8px;min-height:28px;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;cursor:pointer;margin-inline-start:8px";b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();open(scope);});head.insertAdjacentElement("afterend",b);}
 }
 function schedule(){if(!timer)timer=setTimeout(refresh,100)}
 new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});

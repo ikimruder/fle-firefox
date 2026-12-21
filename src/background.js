@@ -1,7 +1,7 @@
 'use strict';
 
 // Blast email (blast-background.js) and its shared parts.
-// Firefox loads blast-core.js and blast-background.js itself (manifest background.scripts).
+// Firefox loads fle-guard.js, template-sync.js, blast-core.js and blast-background.js itself (manifest background.scripts).
 
 // Clicking a lead's email in the CRM (contact-links.js) asks this background
 // script to start a Gmail message to that address: it switches to your open
@@ -210,6 +210,31 @@ async function showGmailTab(nearTab) {
   return tab;
 }
 
+// Switch to your open Basis tab (one in nearTab's window first, then the most recently used),
+// or open Basis next to nearTab if none is open.
+const BASIS_TABS = 'https://agentsearch.vercel.app/*';
+const BASIS_URL = 'https://agentsearch.vercel.app/search';
+async function showBasisTab(nearTab) {
+  const tabs = await chrome.tabs.query({ url: BASIS_TABS });
+  tabs.sort(
+    (a, b) =>
+      Number(b.windowId === (nearTab && nearTab.windowId)) - Number(a.windowId === (nearTab && nearTab.windowId)) ||
+      (b.lastAccessed || 0) - (a.lastAccessed || 0),
+  );
+  let tab = tabs[0];
+  if (tab) {
+    tab = await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+    return tab;
+  }
+  const options = { url: BASIS_URL, active: true };
+  if (nearTab) {
+    options.windowId = nearTab.windowId;
+    options.index = nearTab.index + 1;
+  }
+  return chrome.tabs.create(options);
+}
+
 // Runs inside the Gmail tab: search Gmail for the client's address, so your conversations with
 // them show behind the new message. Must be self-contained.
 async function gmailSearch(address) {
@@ -342,6 +367,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const fromForm = sender && sender.tab && BASIS_FORM_PAGE.test(sender.url || sender.tab.url || '');
     sendResponse({ ok: fromForm });
     if (fromForm) showGmailTab(sender.tab).catch(() => chrome.tabs.create({ url: NEW_GMAIL_URL, active: true }));
+    return false;
+  }
+  // "Move to basis" on the same page: your open Basis tab (this window first), or a new one.
+  if (message && message.type === 'flx-open-basis') {
+    const fromForm = sender && sender.tab && BASIS_FORM_PAGE.test(sender.url || sender.tab.url || '');
+    sendResponse({ ok: fromForm });
+    if (fromForm) showBasisTab(sender.tab).catch(() => chrome.tabs.create({ url: BASIS_URL, active: true }));
+    return false;
+  }
+  // The small X on the same page: closes that tab.
+  if (message && message.type === 'flx-close-form-tab') {
+    const fromForm = sender && sender.tab && sender.tab.id != null && BASIS_FORM_PAGE.test(sender.url || sender.tab.url || '');
+    sendResponse({ ok: fromForm });
+    if (fromForm) chrome.tabs.remove(sender.tab.id).catch(() => null);
     return false;
   }
   // Preview Email window: "Open in Gmail" for one of your email templates (email-templates.js).
@@ -510,6 +549,183 @@ chrome.runtime.onInstalled.addListener((details) => {
 // FLE doesn't put tabs to sleep or reload them: Chrome's own memory saver handles idle tabs.
 // Older versions put work tabs to sleep with an alarm; stop it on install or update.
 const OLD_SLEEP_ALARM = 'flx-sleep-tabs';
+
+// Reminders with times (1.5.1+). A Later On reminder with a time (Cairo clock) pops up a notification
+// when it's due: click it to open the lead; Snooze 15 min or Done (clears the reminder; the lead stays
+// on Later On). Missed while Chrome was closed → shown when it opens (up to a day late). The FLE icon
+// shows how many follow-ups are due now (overdue, due today without a time, or today's time reached);
+// a locked FLE shows its "!" instead and sends no notifications. Reminders stay in this Chrome profile.
+const FlyReminders = (() => {
+  if (typeof chrome === 'undefined' || !chrome.storage || !self.FlyRemindTime) return null;
+  const T = self.FlyRemindTime;
+  const LATER = 'fleLaterOnV1';
+  const SHOWN = 'flxReminderShown'; // { leadId: "date time" already shown }
+  const LOCK = 'flxLock';
+  const ALARM = 'flx-reminders';
+  const PREFIX = 'flx-rem:';
+  const LATE_LIMIT_MS = 24 * 60 * 60 * 1000;
+  const SNOOZE_MIN = 15;
+  const BUTTONS = !/firefox/i.test(self.navigator ? self.navigator.userAgent : '');
+  const SAFE = /^\d{4,12}$/;
+  const stamp = (item) => `${item.reminderDate} ${item.reminderTime}`;
+  const nameOf = (id, item) => String((item.fields && item.fields.client) || item.name || `Lead ${id}`).slice(0, 80);
+
+  async function badge(lock, count) {
+    if (!chrome.action || lock) return; // locked: the guard shows "!"
+    if (count === undefined) {
+      const stored = await chrome.storage.local.get([LATER, LOCK]).catch(() => ({}));
+      if (stored[LOCK]) return;
+      count = Object.entries(stored[LATER] || {}).filter(([id, item]) => SAFE.test(id) && item && T.isDueNow(item)).length;
+    }
+    await chrome.action.setBadgeText({ text: count ? String(Math.min(count, 99)) : '' }).catch(() => null);
+    if (count) {
+      await chrome.action.setBadgeBackgroundColor({ color: '#335b4e' }).catch(() => null);
+      if (chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: '#ffffff' }).catch(() => null);
+    }
+  }
+
+  async function notify(id, item) {
+    const client = item.clientZone ? T.clientText(item.reminderDate, item.reminderTime, item.clientZone) : '';
+    const options = {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+      title: `Follow up: ${nameOf(id, item)}`,
+      message: `Lead ${id} · ${T.label(item.reminderTime)}${client ? ` (${client} for the client)` : ''}`,
+      contextMessage: 'FLE reminder · click to open the lead',
+      priority: 2,
+      requireInteraction: true,
+    };
+    if (BUTTONS) options.buttons = [{ title: `Snooze ${SNOOZE_MIN} min` }, { title: 'Done (clear reminder)' }];
+    try {
+      await chrome.notifications.create(PREFIX + id, options);
+    } catch (_error) {
+      delete options.buttons;
+      delete options.requireInteraction;
+      await chrome.notifications.create(PREFIX + id, options).catch(() => null);
+    }
+  }
+
+  let running = null;
+  let again = false;
+  async function checkOnce() {
+    const stored = await chrome.storage.local.get([LATER, SHOWN, LOCK]);
+    const items = stored[LATER] || {};
+    const shown = { ...(stored[SHOWN] || {}) };
+    const lock = stored[LOCK] || null;
+    const now = Date.now();
+    let changed = false;
+    // A reminder that was moved, cleared or removed takes its notification with it.
+    for (const id of Object.keys(shown)) {
+      const item = items[id];
+      if (item && T.dueAt(item) !== null && stamp(item) === shown[id]) continue;
+      if (chrome.notifications) chrome.notifications.clear(PREFIX + id).catch(() => null);
+      delete shown[id];
+      changed = true;
+    }
+    let next = Infinity;
+    let due = 0;
+    for (const [id, item] of Object.entries(items)) {
+      if (!SAFE.test(id) || !item) continue;
+      if (T.isDueNow(item, now)) due += 1;
+      const at = T.dueAt(item);
+      if (at === null) continue;
+      if (at > now) {
+        next = Math.min(next, at);
+        continue;
+      }
+      if (lock || !chrome.notifications || shown[id] === stamp(item) || now - at > LATE_LIMIT_MS) continue;
+      await notify(id, item);
+      shown[id] = stamp(item);
+      changed = true;
+    }
+    if (changed) await chrome.storage.local.set({ [SHOWN]: shown });
+    await badge(lock, due);
+    // Wake up for the next timed reminder, or at Cairo midnight (date-only reminders become due).
+    const midnight = T.moment(T.nextDay(T.wall(now).date), '00:00');
+    if (chrome.alarms) chrome.alarms.create(ALARM, { when: Math.max(Math.min(next, midnight) + 1000, now + 1000) });
+  }
+  function check() {
+    if (running) {
+      again = true;
+      return running;
+    }
+    running = (async () => {
+      do {
+        again = false;
+        await checkOnce().catch((error) => console.warn('[FLE] reminders', error));
+      } while (again);
+    })().finally(() => {
+      running = null;
+    });
+    return running;
+  }
+
+  async function change(id, edit) {
+    const stored = await chrome.storage.local.get(LATER);
+    const items = { ...(stored[LATER] || {}) };
+    if (!items[id]) return;
+    const item = { ...items[id] };
+    edit(item);
+    items[id] = item;
+    const follow = `fleSentFollowOn:${id}`;
+    await chrome.storage.local.set({ [LATER]: items });
+    if (item.reminderDate) await chrome.storage.local.set({ [follow]: item.reminderDate });
+    else await chrome.storage.local.remove(follow);
+  }
+  function snooze(id) {
+    const later = T.wall(Date.now() + SNOOZE_MIN * 60 * 1000);
+    return change(id, (item) => {
+      item.reminderDate = later.date;
+      item.reminderTime = later.time;
+    });
+  }
+  function done(id) {
+    return change(id, (item) => {
+      delete item.reminderDate;
+      delete item.reminderTime;
+    });
+  }
+  async function openLead(id) {
+    const url = `https://crm.flyluxury.com/leads/${id}`;
+    const [tab] = await chrome.tabs.query({ url: [url, `${url}?*`, `${url}#*`, `${url}/`] }).catch(() => []);
+    if (tab) {
+      await chrome.tabs.update(tab.id, { active: true }).catch(() => null);
+      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => null);
+    } else {
+      await chrome.tabs.create({ url }).catch(() => null);
+    }
+  }
+
+  if (chrome.notifications) {
+    chrome.notifications.onClicked.addListener((nid) => {
+      if (!nid.startsWith(PREFIX)) return;
+      const id = nid.slice(PREFIX.length);
+      chrome.notifications.clear(nid).catch(() => null);
+      if (SAFE.test(id)) openLead(id);
+    });
+    if (chrome.notifications.onButtonClicked) {
+      chrome.notifications.onButtonClicked.addListener((nid, index) => {
+        if (!nid.startsWith(PREFIX)) return;
+        const id = nid.slice(PREFIX.length);
+        chrome.notifications.clear(nid).catch(() => null);
+        if (!SAFE.test(id)) return;
+        if (index === 0) snooze(id);
+        else if (index === 1) done(id);
+      });
+    }
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes[LATER] || changes[LOCK])) check();
+  });
+  if (chrome.alarms) {
+    chrome.alarms.onAlarm.addListener((alarm) => {
+      if (alarm.name === ALARM) check();
+    });
+  }
+  check(); // every time the background wakes up
+  return Object.freeze({ check, badge, snooze, done });
+})();
+if (typeof self !== 'undefined') self.FlyReminders = FlyReminders;
 
 if (typeof module === 'object' && module.exports) {
   module.exports = { composeUrl, accountPath, gmailCompose, startGmailMessage, REPORT_TO };

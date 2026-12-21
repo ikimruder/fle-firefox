@@ -7,6 +7,22 @@
   if (window.__flxGate) return;
   window.__flxGate = true;
 
+  // The CRM's light / dark mode (html data-theme), kept so FLE's own pages (Templates, Blast,
+  // Admin access) look the same as the CRM.
+  let themeSaved = null;
+  const saveTheme = () => {
+    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    if (theme === themeSaved) return;
+    themeSaved = theme;
+    try {
+      chrome.storage.local.set({ flxCrmTheme: theme }).catch(() => null);
+    } catch (_error) {
+      // FLE was updated: nothing to save to
+    }
+  };
+  saveTheme();
+  new MutationObserver(saveTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
   const ID = 'flx-gate';
   const LOCK = 'flxLock';
   const UPDATE = 'flxUpdate';
@@ -21,11 +37,11 @@
       display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 10px;
       font: 13.5px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,.18);
       background: #003223; color: #fff; }
-    #${ID}.update { background: #fff; color: #1f2329; border: 1px solid #e3e6ea; }
+    #${ID}.update { background: var(--flx-surface,#fff); color: var(--flx-text,#1f2329); border: 1px solid var(--flx-line,#e3e6ea); }
     #${ID} img { width: 22px; height: 22px; border-radius: 5px; flex: none; }
     #${ID} .t { flex: 1; }
     #${ID} .t small { display: block; opacity: .8; font-size: 12px; margin-top: 2px; }
-    #${ID} button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 7px; font-weight: 600; background: #fff; color: #003223; white-space: nowrap; }
+    #${ID} button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 7px; font-weight: 600; background: var(--flx-surface,#fff); color: var(--flx-green-text,#003223); white-space: nowrap; }
     #${ID} button[disabled] { opacity: .6; cursor: default; }
     #${ID}.update button.go { background: #2e6b55; color: #fff; }
     #${ID} button.x { padding: 4px 8px; background: transparent; color: inherit; opacity: .7; font-weight: 400; }`;

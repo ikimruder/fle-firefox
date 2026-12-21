@@ -28,29 +28,42 @@
     const d=new Date(value+"T00:00:00Z");
     return !Number.isNaN(+d)&&d.toISOString().slice(0,10)===value;
   }
-  function dueStatus(date,today) {
+  const RT=globalThis.FlyRemindTime;
+  const validTime=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v||"");
+  // 1.5.1: a reminder can have a time (Cairo clock); remind-time.js says when it's due.
+  function dueStatus(item,today) {
+    const date=item&&item.reminderDate;
+    if(RT) return RT.status(item);
     if(!validDate(date)) return {order:3,label:""};
     if(date<today) return {order:0,label:"Overdue"};
     if(date===today) return {order:1,label:"Due today"};
     return {order:2,label:""};
   }
+  const sortKey=item=>RT?RT.sortKey(item):(validDate(item.reminderDate)?item.reminderDate:"9999-99-99");
+  // value: a date ("" clears the reminder, time too), or {date,time} (a time needs a date: today if none).
   function saveReminder(id,value) {
-    if(!ready||!SAFE.test(id)||!saved[id]||busy||(value&&!validDate(value))) return;
+    const set=typeof value==="object"&&value?value:{date:value};
+    if(set.time&&!set.date) set.date=saved[id]?.reminderDate||(RT?RT.wall(Date.now()).date:todayInCairo());
+    if(!ready||!SAFE.test(id)||!saved[id]||busy||(set.date&&!validDate(set.date))||(set.time&&!validTime(set.time))) return;
+    const value2=set.date||"";
     busy=true;
     local.get(KEY).then(({[KEY]:existing})=>{
       const next={...(existing||{})};
       if(!next[id]) return;
       const item={...next[id]};
-      if(value) item.reminderDate=value; else delete item.reminderDate;
+      if(value2) item.reminderDate=value2; else {delete item.reminderDate;delete item.reminderTime;}
+      if(value2&&"time" in set){ if(set.time) item.reminderTime=set.time; else delete item.reminderTime; }
       next[id]=item;
-      return local.set({[KEY]:next}).then(()=>{saved=next;});
+      // The lead page's follow-up date shows the same date (fle-sent-follow-trial.js).
+      const follow="fleSentFollowOn:"+id;
+      return local.set({[KEY]:next}).then(()=>{saved=next;return value2?local.set({[follow]:value2}):local.remove(follow);});
     }).catch(()=>{window.alert("Could not save the reminder. Please try again.");})
       .finally(()=>{busy=false;schedule();});
   }
   function inFollowUp() {
     return list.test(location.pathname) && new URLSearchParams(location.search).get("view") === "followup";
   }
-  function configureButton(btn) { btn.type = "button"; btn.style.cssText = "cursor:pointer;border:1px solid #b8c5ce;border-radius:6px;padding:5px 11px;background:#fff;color:#263749;font:inherit"; }
+  function configureButton(btn) { btn.type = "button"; btn.style.cssText = "cursor:pointer;border:1px solid var(--flx-line,#b8c5ce);border-radius:6px;padding:5px 11px;background:var(--flx-surface,#fff);color:var(--flx-text,#263749);font:inherit"; }
   const cols=[
     ["created","Created At"],["assigned","Assigned On"],["wait","Lead Wait Time"],["agent","Agent"],
     ["clientType","Client Type"],["client","Client"],["request","Request Details"],["conversion","Conversion"],["reached","Reached"],
@@ -65,11 +78,11 @@
       css.textContent=`
         body.${cls} ${nativePanels} {display:none!important}
         body.${cls} #${laterButtonId}[aria-expanded="true"] {
-          position:relative;color:#284f43!important;
+          position:relative;color:var(--flx-green-text,#284f43)!important;
         }
         body.${cls} #${laterButtonId}[aria-expanded="true"]::after {
           content:"";position:absolute;inset-inline:0;bottom:0;
-          height:1px;background:#284f43;pointer-events:none;
+          height:1px;background:var(--flx-green-text,#284f43);pointer-events:none;
         }
         body.${cls} li>a[href*="#kt_tab_pane_"] {border-bottom-color:transparent!important}
         body.${cls} li>a[href*="#kt_tab_pane_"]::after {border-bottom-color:transparent!important;background-color:transparent!important}
@@ -180,7 +193,12 @@
         if(k==="clientType"&&!fields[k]&&v.label) fields[k]=v.label;
       }
     }
-    return Object.keys(fields).length||Object.keys(appearance).length?{fields,appearance}:null;
+    const zone=zoneOf(tr.querySelector('a[href^="tel:"]')?.getAttribute("href"));
+    return Object.keys(fields).length||Object.keys(appearance).length?{fields,appearance,...(zone?{zone}:{})}:null;
+  }
+  // The client's time zone from their phone number (client-time.js), for "their 10 AM" picks.
+  function zoneOf(tel) {
+    try { const z=tel&&globalThis.FlyClientTime?.lookup(tel).zone; return z&&(!RT||RT.validZone(z))?z:""; } catch { return ""; }
   }
   function nativeRowId(tr){
     const ids=new Set([...tr.querySelectorAll("a[href]")].filter(a=>a.origin===location.origin)
@@ -194,7 +212,7 @@
       if(sameField&&(old?.icon||old?.fontIcon)&&!v.icon&&!v.fontIcon) continue;
       appearance[k]=v;
     }
-    return {...item,fields,appearance};
+    return {...item,fields,appearance,...(info.zone?{clientZone:info.zone}:{})};
   }
   function captureSourceRow(event){
     if(!list.test(location.pathname)) return;
@@ -265,6 +283,7 @@
       }
       return local.set({[KEY]:next}).then(() => {
         saved=next;
+        if (remove) void local.remove("fleSentFollowOn:"+id).catch(()=>{});
         if(snapshot?.id===id) void local.get(cacheKey).then(r=>{
           if(r[cacheKey]?.at===snapshot.at) return local.remove(cacheKey);
         }).catch(()=>{});
@@ -394,11 +413,11 @@
     const today=todayInCairo();
     const entries=Object.entries(saved).filter(([id,item])=>SAFE.test(id)&&item).sort((a,b)=>{
       const x=a[1],y=b[1];
-      return dueStatus(x.reminderDate,today).order-dueStatus(y.reminderDate,today).order ||
-        (x.reminderDate||"").localeCompare(y.reminderDate||"") || (y.savedAt||0)-(x.savedAt||0);
+      return dueStatus(x,today).order-dueStatus(y,today).order ||
+        sortKey(x).localeCompare(sortKey(y)) || (y.savedAt||0)-(x.savedAt||0);
     });
-    const due=entries.filter(([,item])=>dueStatus(item.reminderDate,today).order===1).length;
-    const overdue=entries.filter(([,item])=>dueStatus(item.reminderDate,today).order===0).length;
+    const due=entries.filter(([,item])=>dueStatus(item,today).order===1).length;
+    const overdue=entries.filter(([,item])=>dueStatus(item,today).order===0).length;
     const label="Later On ("+entries.length+")"+(due+overdue?" · "+(due+overdue)+" due":"");
     if (btn.textContent !== label) btn.textContent=label;
     btn.disabled=!ready;
@@ -408,15 +427,15 @@
     let pane=get(paneId);
     if (!pane) {
       pane=make("section"); pane.id=paneId; pane.setAttribute("aria-label","Later On follow-ups");
-      pane.style.cssText="padding:14px;border:1px solid #d5dce3;border-radius:8px;margin:10px 0;background:#fff";
+      pane.style.cssText="padding:14px;border:1px solid var(--flx-line,#d5dce3);border-radius:8px;margin:10px 0;background:var(--flx-surface,#fff)";
     }
     if(strip.nextElementSibling!==pane) strip.after(pane);
-    const rev=JSON.stringify([today,entries]);
-    if(document.activeElement?.type==="date"&&pane.contains(document.activeElement)) return;
+    const rev=JSON.stringify([today,entries,entries.map(([,item])=>dueStatus(item,today).label)]);
+    if(["date","time","select-one"].includes(document.activeElement?.type)&&pane.contains(document.activeElement)) return;
     if(pane.dataset.rev===rev) return;
     pane.dataset.rev=rev;
     const heading=make("h3","Later On");
-    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Cairo time. Dates are saved in this Chrome profile." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
+    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Cairo time. Add a time to get a pop-up reminder then. Saved in this Chrome profile." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
     const scroller=make("div"); scroller.style.overflowX="auto";
     const table=make("table");
     const nativeTable=document.querySelector(nativePanels+" table");
@@ -431,7 +450,7 @@
       const cell=make("th",label);cell.scope="col";
       const ref=nr && [...nr.cells].find(c=>c.textContent.normalize().trim().toLowerCase()===label.toLowerCase());
       if(ref) {cell.className=classClean(ref.className);cell.textContent=ref.textContent.trim();}
-      else cell.style.cssText="padding:8px;text-align:left;white-space:nowrap;border-bottom:1px solid #d9e1ea";
+      else cell.style.cssText="padding:8px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--flx-line,#d9e1ea)";
       top.append(cell);
     }
     head.append(top);
@@ -457,14 +476,27 @@
       input.type="date";
       input.value=validDate(item.reminderDate)?item.reminderDate:"";
       input.setAttribute("aria-label","Reminder date for "+(item.name||"lead "+id));
-      input.style.cssText="padding:4px 6px;border:1px solid #d9e1ea;border-radius:5px;font:inherit;color:inherit";
+      input.style.cssText="padding:4px 6px;border:1px solid var(--flx-line,#d9e1ea);border-radius:5px;font:inherit;color:inherit";
       input.addEventListener("change",()=>saveReminder(id,input.value));
       input.addEventListener("blur",schedule);
       dateCell.append(input);
-      const status=dueStatus(item.reminderDate,today).label;
+      const time=make("input");
+      time.type="time";time.step=300;time.className="fle-later-time";
+      time.value=validTime(item.reminderTime)?item.reminderTime:"";
+      time.setAttribute("aria-label","Reminder time (Cairo) for "+(item.name||"lead "+id));
+      time.title="Cairo time. FLE pops up a reminder then (empty: no pop-up, just the date).";
+      time.style.cssText=input.style.cssText+";margin-inline-start:4px";
+      time.addEventListener("change",()=>saveReminder(id,{date:input.value,time:time.value}));
+      time.addEventListener("blur",schedule);
+      dateCell.append(time);
+      const zone=RT&&RT.validZone(item.clientZone)?item.clientZone:"";
+      if(zone) dateCell.append(clientPicker(zone,()=>input.value,(pick)=>saveReminder(id,pick)));
+      const theirs=zone&&validDate(item.reminderDate)&&validTime(item.reminderTime)?RT.clientText(item.reminderDate,item.reminderTime,zone):"";
+      if(theirs){const t=make("small",theirs+" for the client");t.className="fle-later-theirs";t.style.cssText="display:block;margin-top:3px;color:var(--flx-muted,#6b7a88)";dateCell.append(t);}
+      const status=dueStatus(item,today).label;
       if(status) {
         const tag=make("span",status);
-        tag.className="badge "+(status==="Overdue"?"badge-light-danger":"badge-light-warning");
+        tag.className="badge "+(status.startsWith("Overdue")?"badge-light-danger":"badge-light-warning");
         tag.style.marginInlineStart="5px";
         dateCell.append(tag);
       }
@@ -479,9 +511,43 @@
     table.append(head,body);scroller.append(table);
     pane.replaceChildren(heading,note,scroller);
   }
+  // "Client time…" menu: picking their 10 AM sets the reminder's Cairo date and time.
+  function clientPicker(zone,dateOf,onPick) {
+    const select=make("select");
+    select.className="fle-client-pick";
+    select.title="Set the reminder to the client's local time ("+zone.replace(/_/g," ")+")";
+    select.setAttribute("aria-label","Remind me at the client's time");
+    select.style.cssText="margin-inline-start:4px;padding:4px 6px;border:1px solid var(--flx-line,#d9e1ea);border-radius:5px;font:inherit;color:inherit;background:var(--flx-surface,#fff)";
+    select.append(new Option("Client time…",""));
+    for(const t of RT.CLIENT_PICKS) select.append(new Option("Their "+RT.label(t).replace(":00",""),t));
+    select.addEventListener("change",()=>{
+      const t=select.value; select.value=""; select.blur(); // so the row redraws with the new time
+      if(!t) return;
+      const pick=RT.fromClient(dateOf(),t,zone);
+      onPick({date:pick.date,time:pick.time});
+    });
+    return select;
+  }
   function draw() { collectVisibleMetadata(); drawList(); drawDetail(); }
+  // 1.5.1: follow-up dates set on lead pages before Later On took them in join Later On once,
+  // with that date as the Reminder date (a lead already on Later On keeps its own reminder).
+  function takeInOldFollowUps() {
+    return local.get(null).then(all=>{
+      if(all.fleLaterFollowMerged) return;
+      const next={...(all[KEY]||{})}, names=all.flxLeadNames||{};
+      let changed=false;
+      for(const [key,value] of Object.entries(all)){
+        const id=key.startsWith("fleSentFollowOn:")?key.slice("fleSentFollowOn:".length):"";
+        if(!SAFE.test(id)||!validDate(value)) continue;
+        if(next[id]){ if(!next[id].reminderDate){next[id]={...next[id],reminderDate:value};changed=true;} continue; }
+        next[id]={name:String(names[id]||""),savedAt:Date.now(),reminderDate:value};changed=true;
+      }
+      return local.set(changed?{[KEY]:next,fleLaterFollowMerged:1}:{fleLaterFollowMerged:1}).then(()=>{if(changed){saved=next;schedule();}});
+    }).catch(()=>{});
+  }
   local.get([KEY,rowCacheKey]).then(res=>{
     saved=res[KEY]||{}; ready=true; schedule();
+    void takeInOldFollowUps();
     const cached=res[rowCacheKey];
     if(cached?.at && Date.now()-cached.at>=15*60000) void local.get(rowCacheKey).then(r=>{
       if(r[rowCacheKey]?.at===cached.at) return local.remove(rowCacheKey);
@@ -492,4 +558,28 @@
   window.addEventListener("popstate",schedule);
   window.addEventListener("hashchange",schedule);
   setInterval(schedule, 1200);
+
+  // The lead page's "Set follow-up date" (fle-sent-follow-trial.js) puts the lead on Later On with that
+  // date as its Reminder date; clearing the date clears the reminder (the lead stays on Later On).
+  function leadPageName() {
+    const actions=document.querySelector("[data-flx-phone-actions][data-name]");
+    return (actions&&actions.getAttribute("data-name"))||readName();
+  }
+  // extra (1.5.1): {time} sets or clears the reminder time ("" clears); {zone} remembers the client's time zone.
+  function followUpDate(id,value,extra={}) {
+    if(!SAFE.test(id)||(value&&!validDate(value))||(extra.time&&!validTime(extra.time))) return Promise.resolve(false);
+    return local.get([KEY,rowCacheKey]).then(({[KEY]:store,[rowCacheKey]:snapshot})=>{
+      const next={...(store||{})};
+      if(!next[id]&&!value) return false;
+      let item=next[id]?{...next[id]}:{name:leadPageName()||"",savedAt:Date.now()};
+      if(!next[id]&&snapshot?.id===id&&snapshot.at&&Date.now()-snapshot.at<15*60000) item=mergeInfo(item,snapshot);
+      if(value) item.reminderDate=value; else {delete item.reminderDate;delete item.reminderTime;}
+      if(value&&"time" in extra){ if(extra.time) item.reminderTime=extra.time; else delete item.reminderTime; }
+      if(extra.zone&&RT&&RT.validZone(extra.zone)) item.clientZone=extra.zone;
+      next[id]=item;
+      return local.set({[KEY]:next}).then(()=>{saved=next;schedule();return true;});
+    });
+  }
+  const reminderOf=(id)=>saved[id]?{date:saved[id].reminderDate||"",time:saved[id].reminderTime||"",zone:saved[id].clientZone||""}:null;
+  window.FleLaterOn=Object.freeze({followUpDate,reminderOf,clientPicker:(zone,dateOf,onPick)=>RT&&RT.validZone(zone)?clientPicker(zone,dateOf,onPick):null});
 })();

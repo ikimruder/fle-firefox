@@ -182,6 +182,22 @@ function ago(at) {
   const h = Math.round(min / 60);
   return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 }
+function crown() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'crown');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Admin access is on');
+  const title = document.createElementNS(NS, 'title');
+  title.textContent = 'Admin access is on';
+  const top = document.createElementNS(NS, 'path');
+  top.setAttribute('d', 'M2.5 7.2l5 3.9L12 4l4.5 7.1 5-3.9-1.9 9.8H4.4z');
+  const base = document.createElementNS(NS, 'path');
+  base.setAttribute('d', 'M4.6 18.6h14.8v2.4H4.6z');
+  svg.append(title, top, base);
+  return svg;
+}
 function drawAccount(state, sync, note) {
   account.hidden = false;
   account.className = state.lock ? 'off' : '';
@@ -221,6 +237,8 @@ function drawAccount(state, sync, note) {
   who.className = 'who';
   who.textContent = state.account.email;
   who.title = 'FLE is signed in with this Fly Luxury account';
+  // Evan only (signed in, FLE on): a crown says Admin access is on.
+  if (String(state.account.email || '').toLowerCase() === 'evan@flyluxury.com') who.prepend(crown());
   const out = document.createElement('button');
   out.type = 'button';
   out.className = 'link';
@@ -243,11 +261,134 @@ function drawAccount(state, sync, note) {
     account.append(up);
   }
 }
+// ---------- Today: follow-ups due, Later On reminders, 🔥 leads with no PQ ----------
+// Follow-up dates (fle-sent-follow-trial.js) and Later On reminders (fle-later-on.js) are Cairo days;
+// the 🔥 list is what leads-list.js last saw on "PQ not sent" today. Clicking a lead opens it
+// (or switches to its open tab).
+const TODAY_MAX = 5; // per group
+function cairoToday() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text || '');
+function shortDay(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+async function openLead(id) {
+  const url = `https://crm.flyluxury.com/leads/${id}`;
+  try {
+    const [tab] = await chrome.tabs.query({ url: [url, `${url}?*`, `${url}#*`, `${url}/`] });
+    if (tab) {
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true });
+    } else {
+      await chrome.tabs.create({ url });
+    }
+  } catch (_error) {
+    chrome.tabs.create({ url });
+  }
+  window.close();
+}
+// → { follow: [...], noPq: [...] }, each item { id, name, when, late }
+function todayItems(stored, today) {
+  const names = stored.flxLeadNames || {};
+  const later = stored.fleLaterOnV1 || {};
+  const laterName = (id) => later[id] && ((later[id].fields && later[id].fields.client) || later[id].name);
+  const nameOf = (id) => laterName(id) || names[id] || `Lead ${id}`;
+  const RT = globalThis.FlyRemindTime;
+  // 1.5.1: a Later On reminder can have a time (Cairo): "3:00 PM", red once it's passed.
+  const due = (date, time) => {
+    const at = RT && time && RT.isTime(time) ? RT.label(time) : '';
+    const passed = date < today || Boolean(at && RT.dueAt({ reminderDate: date, reminderTime: time }) <= Date.now());
+    const when = date === today ? at || 'Today' : `Overdue · ${shortDay(date)}${at ? ` ${at}` : ''}`;
+    return { when, late: passed, date, time: at ? time : '' };
+  };
+  // Follow-ups: Later On reminders and the lead page's follow-up dates (the same thing since 1.5.1;
+  // a lead in both shows once).
+  const dates = new Map();
+  const times = new Map();
+  for (const [id, item] of Object.entries(later)) {
+    if (!item || !isDay(item.reminderDate)) continue;
+    dates.set(id, item.reminderDate);
+    if (item.reminderTime) times.set(id, item.reminderTime);
+  }
+  for (const [key, date] of Object.entries(stored)) {
+    const id = key.startsWith('fleSentFollowOn:') ? key.slice('fleSentFollowOn:'.length) : null;
+    if (id && isDay(date) && !dates.has(id)) dates.set(id, date);
+  }
+  const follow = [...dates].filter(([, date]) => date <= today).map(([id, date]) => Object.assign({ id, name: nameOf(id) }, due(date, times.get(id))));
+  // oldest first; on a day, untimed first, then by time; then A–Z
+  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : a.name.localeCompare(b.name));
+  const hot = stored.flxTodayNoPq && stored.flxTodayNoPq.day === today && Array.isArray(stored.flxTodayNoPq.items) ? stored.flxTodayNoPq.items : [];
+  const noPq = hot
+    .filter((item) => item && /^\d{4,12}$/.test(String(item.id)))
+    .map((item) => ({ id: String(item.id), name: item.name || nameOf(item.id), when: [item.when, item.route].filter(Boolean).join(' · '), late: false, days: Number(item.days) || 0 }))
+    .sort((a, b) => a.days - b.days);
+  return { follow: follow.sort(byDate), noPq };
+}
+function drawToday(state) {
+  const section = document.getElementById('today');
+  if (!section) return;
+  if (state && state.lock) {
+    section.hidden = true;
+    return;
+  }
+  chrome.storage.local.get(null, (stored) => {
+    void chrome.runtime.lastError;
+    const groups = todayItems(stored || {}, cairoToday());
+    const list = document.getElementById('todayList');
+    list.textContent = '';
+    let total = 0;
+    for (const [key, title] of [['follow', 'Follow up'], ['noPq', '🔥 No PQ yet']]) {
+      const items = groups[key];
+      if (!items.length) continue;
+      total += items.length;
+      const head = document.createElement('div');
+      head.className = 'today-group';
+      head.textContent = `${title} (${items.length})`;
+      list.append(head);
+      for (const item of items.slice(0, TODAY_MAX)) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'today-item';
+        row.title = `Open lead ${item.id}`;
+        const name = document.createElement('span');
+        name.className = 'n';
+        name.textContent = item.name;
+        const when = document.createElement('span');
+        when.className = item.late ? 'w late' : 'w';
+        when.textContent = item.when;
+        row.append(name, when);
+        row.addEventListener('click', () => openLead(item.id));
+        list.append(row);
+      }
+      if (items.length > TODAY_MAX) {
+        const more = document.createElement('div');
+        more.className = 'today-more';
+        more.textContent = `+${items.length - TODAY_MAX} more`;
+        list.append(more);
+      }
+    }
+    if (!total) {
+      const empty = document.createElement('div');
+      empty.className = 'today-empty';
+      empty.textContent = 'Nothing due today.';
+      list.append(empty);
+    }
+    document.getElementById('todayCount').textContent = total ? String(total) : '';
+    section.hidden = false;
+  });
+}
+
 function load(note) {
   chrome.runtime.sendMessage({ type: 'flx-guard-state' }, (state) => {
     void chrome.runtime.lastError;
     if (!state) return;
-    chrome.storage.local.get('flxSyncStatus', (stored) => drawAccount(state, stored.flxSyncStatus || null, note));
+    chrome.storage.local.get(['flxSyncStatus'], (stored) => {
+      drawAccount(state, stored.flxSyncStatus || null, note);
+    });
+    drawToday(state);
   });
 }
 load();

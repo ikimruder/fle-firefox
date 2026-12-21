@@ -101,5 +101,40 @@
         "other"
       ]
     }
+  },
+  {
+    "id": 3,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "requestDomains": [
+        "doubleclick.net",
+        "googlesyndication.com",
+        "adtrafficquality.google",
+        "googletagservices.com",
+        "adservice.google.com",
+        "googleadservices.com",
+        "amazon-adsystem.com",
+        "criteo.com",
+        "criteo.net",
+        "adnxs.com",
+        "taboola.com",
+        "outbrain.com"
+      ],
+      "initiatorDomains": [
+        "kayak.com"
+      ],
+      "resourceTypes": [
+        "script",
+        "xmlhttprequest",
+        "sub_frame",
+        "image",
+        "stylesheet",
+        "ping",
+        "other"
+      ]
+    }
   }
 ]
