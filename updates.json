@@ -21,6 +21,10 @@
         {
           "version": "1.5.0",
           "update_link": "https://ikimruder.github.io/fle-firefox/fle-1.5.0.xpi"
+        },
+        {
+          "version": "1.5.1",
+          "update_link": "https://ikimruder.github.io/fle-firefox/fle-1.5.1.xpi"
         }
       ]
     }
