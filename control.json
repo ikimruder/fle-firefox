@@ -1,10 +1,13 @@
 {
   "chrome": {
-    "latest": "1.5.1"
+    "latest": "1.6",
+    "url": "https://ikimruder.github.io/fle-firefox/FLE-for-Chrome.zip",
+    "updateText": "FLE {version} is out. Press Get it, unzip the file, replace your FLE folder with the new one, then press ⟳ on FLE in chrome://extensions."
   },
   "firefox": {
-    "latest": "1.5.2",
-    "url": "https://ikimruder.github.io/fle-firefox/FLE-for-Firefox.xpi"
+    "latest": "1.6",
+    "url": "https://ikimruder.github.io/fle-firefox/FLE-for-Firefox.xpi",
+    "updateText": "FLE {version} is out. Firefox updates FLE by itself within a day, or press Get it to update now."
   },
   "roster": "https://script.google.com/macros/s/AKfycbwILRj4IGma2CeP6eOs2rrYQtcaDQQCLXdTTLxzqEj0cxTOsouxzxNweYUTCsbEgpRtuQ/exec"
 }
