@@ -12,6 +12,7 @@
   const IS_KAYAK = /(^|\.)kayak\.com$/.test(location.hostname);
   const IS_GOOGLE = location.hostname === 'www.google.com';
   const IS_BASIS = location.hostname === 'agentsearch.vercel.app';
+  if (G) (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('gds'); // fle-selfcheck.js
   if (!G || (!IS_MATRIX && !IS_KAYAK && !IS_GOOGLE && !IS_BASIS)) return;
 
   let settings = Object.assign({}, G.DEFAULT_SETTINGS);

@@ -1,4 +1,4 @@
-// The Text templates page (FLE menu → Text templates): your name, and your templates.
+// The Text templates page (FLE menu → Text templates): your name, phone and email, and your templates.
 // Everything is saved to chrome.storage.sync as you type (see text-templates-core.js STORAGE).
 'use strict';
 
@@ -8,7 +8,8 @@ const SAVE_DELAY_MS = 1000; // Chrome allows about 2 saves a second to synced se
 const MAX_TEMPLATES = 50;
 
 const list = document.getElementById('list');
-const myNameInput = document.getElementById('myName');
+// Your name, phone and email: the box, and where it's saved.
+const MINE_INPUTS = T.MINE.map((item) => ({ ...item, input: document.getElementById({ [S.myName]: 'myName', [S.myPhone]: 'myPhone', [S.myEmail]: 'myEmail' }[item.store]) }));
 const status = document.getElementById('status');
 let templates = []; // [{ id, name, body, open, saved }]
 let previewLead = null; // the lead this page was opened from, if any ({ values, label, leadId })
@@ -21,11 +22,14 @@ function showStatus(text, isError) {
   if (!isError) statusTimer = setTimeout(() => { status.textContent = ''; }, 1800);
 }
 
+let writing = 0; // saves on their way (refreshFromStorage waits for them)
 function store(values) {
+  writing += 1;
   return chrome.storage.sync
     .set(values)
     .then(() => showStatus('Saved'))
-    .catch((error) => showStatus(`Couldn’t save: ${error && error.message ? error.message : error}`, true));
+    .catch((error) => showStatus(`Couldn’t save: ${error && error.message ? error.message : error}`, true))
+    .finally(() => { writing -= 1; });
 }
 
 function saveOrder() {
@@ -58,10 +62,10 @@ function saveTemplateSoon(template) {
   pending.set(template.id, setTimeout(() => saveTemplateNow(template), SAVE_DELAY_MS));
 }
 
-function sampleValues() {
-  if (previewLead) return Object.assign({}, previewLead.values, { 'my name': myNameInput.value.trim() });
-  const values = T.examples();
-  values['my name'] = myNameInput.value.trim() || values['my name'];
+// What the previews are filled in with (both tabs): the lead's details or the example, and yours.
+function sampleValues(lead) {
+  const values = Object.assign({}, lead ? lead.values : T.examples());
+  for (const { key, input } of MINE_INPUTS) values[key] = input.value.trim() || (lead ? '' : values[key]);
   return values;
 }
 
@@ -155,13 +159,14 @@ function renderCard(template, index) {
   const count = element('span', { className: 'count' });
 
   const refresh = () => {
-    const filled = T.fill(area.value, sampleValues());
+    const filled = T.fill(area.value, sampleValues(previewLead));
     previewText.textContent = filled.text.trim() ? filled.text : '';
     const notes = [];
     if (filled.unknown.length) notes.push(`FLE doesn’t know ${filled.unknown.join(', ')}. Use the buttons above to add blanks.`);
-    const notOnLead = previewLead ? filled.missing.filter((key) => key !== 'my name') : [];
+    const notOnLead = previewLead ? filled.missing.filter((key) => !T.isMine(key)) : [];
     if (notOnLead.length) notes.push(`Not on this lead: ${notOnLead.join(', ')}.`);
-    if (filled.missing.includes('my name') && previewLead) notes.push('Add your name above.');
+    const mine = previewLead ? T.mineMissing(filled.missing) : '';
+    if (mine) notes.push(`Add your ${mine} above.`);
     warn.hidden = !notes.length;
     warn.textContent = notes.join(' ');
     const length = [...filled.text].length;
@@ -179,7 +184,7 @@ function renderCard(template, index) {
   });
 
   const chips = element('div', { className: 'chips' }, [element('span', { textContent: 'Insert:' })]);
-  for (const blank of T.BLANKS) {
+  for (const blank of T.BUTTONS) {
     const chip = element('button', { type: 'button', className: 'chip', textContent: blank.label, title: `Adds {${blank.key}}, e.g. “${blank.example}”` });
     chip.addEventListener('mousedown', (event) => event.preventDefault()); // keep the cursor in the text box
     chip.addEventListener('click', () => insertAtCursor(area, `{${blank.key}}`));
@@ -245,6 +250,7 @@ function render(focusId) {
     list.append(element('div', { className: 'card empty', textContent: 'No templates. Press “New template” to write one.' }));
   }
   templates.forEach((template, index) => list.append(renderCard(template, index)));
+  if (globalThis.FlyTplReorder) globalThis.FlyTplReorder.attach(list, reorder);
   document.getElementById('add').disabled = templates.length >= MAX_TEMPLATES;
   if (focusId) {
     const card = list.querySelector(`[data-id="${focusId}"]`);
@@ -268,15 +274,34 @@ async function addTemplate(name, body, focus, position = 0) {
   return template;
 }
 
+// Deleted at once, with "Undo" for 10 seconds (fle-undo.js) to put it back where it was.
 async function removeTemplate(template) {
-  const label = template.name.trim() ? `“${template.name.trim()}”` : 'this template';
-  if (template.body.trim() && !window.confirm(`Delete ${label}?`)) return;
+  const label = template.name.trim() ? `“${template.name.trim()}”` : 'Template';
+  const at = templates.indexOf(template);
   clearTimeout(pending.get(template.id));
   pending.delete(template.id);
   templates = templates.filter((t) => t !== template);
   await chrome.storage.sync.remove(S.itemPrefix + template.id).catch(() => null);
   await saveOrder();
   render();
+  if (globalThis.FlyUndo) globalThis.FlyUndo.show(`${label} deleted`, () => restoreTemplate(template, at));
+}
+
+async function restoreTemplate(template, at) {
+  if (templates.some((t) => t.id === template.id) || templates.length >= MAX_TEMPLATES) return;
+  templates.splice(Math.max(0, Math.min(at, templates.length)), 0, template);
+  await store({ [S.itemPrefix + template.id]: { name: template.name, body: template.body } });
+  await saveOrder();
+  render();
+}
+
+// Dragged by the grip (tpl-reorder.js): the new order, saved; the moved one keeps the keyboard focus.
+async function reorder(ids, focusId) {
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  templates = [...ids.map((id) => byId.get(id)).filter(Boolean), ...templates.filter((t) => !ids.includes(t.id))];
+  await saveOrder();
+  render();
+  if (focusId) list.querySelector(`[data-id="${focusId}"] > .flx-grip`)?.focus();
 }
 
 async function move(index, step) {
@@ -313,6 +338,11 @@ async function importTemplates(file) {
   // A backup file ("Back up now") holds both kinds: this tab takes the texts.
   if (data && data.fle === 'backup' && Array.isArray(data.texts)) {
     await importItems(data.texts);
+    return;
+  }
+  // An email templates file: it goes to the Emails tab (templates-emails.js).
+  if (data && data.fle === 'email-templates' && Array.isArray(data.templates) && globalThis.FlEmailsTab) {
+    await globalThis.FlEmailsTab.importHere(data.templates);
     return;
   }
   if (!(data && data.fle === 'text-templates' && Array.isArray(data.templates))) {
@@ -355,7 +385,7 @@ async function load() {
   const session = await chrome.storage.session.get('flxTemplatesLead').catch(() => ({}));
   previewLead = session && session.flxTemplatesLead && session.flxTemplatesLead.values ? session.flxTemplatesLead : null;
   const all = await chrome.storage.sync.get(null);
-  myNameInput.value = all[S.myName] || '';
+  await showMine(true);
   const order = Array.isArray(all[S.order]) ? all[S.order] : null;
   if (!order) {
     // First visit: start with one blank template.
@@ -368,7 +398,74 @@ async function load() {
       .map((template) => Object.assign(template, { open: !template.body.trim(), saved: true })); // saved ones start minimized
   }
   render();
+  if (globalThis.FlEmailsTab) globalThis.FlEmailsTab.refresh(); // your details are in the boxes now
 }
+
+// Changed somewhere else while this page is open (another computer, through your Drive; another tab):
+// that version is shown here too, so typing in this page never puts an old one back. Waits while
+// something you typed is still being saved. Used by both tabs (templates-emails.js too).
+// tab: { area, prefix, order, items(), busy(), read(id, saved), show(items, changedIds) }
+function watchElsewhere(tab) {
+  let timer = null;
+  const text = (saved) => JSON.stringify(tab.read('', saved));
+  const refreshFromStorage = async () => {
+    timer = null;
+    if (tab.busy()) {
+      timer = setTimeout(refreshFromStorage, 1500);
+      return;
+    }
+    const all = await chrome.storage[tab.area].get(null).catch(() => null);
+    if (!all || !Array.isArray(all[tab.order]) || tab.busy()) return;
+    const here = new Map(tab.items().map((t) => [t.id, t]));
+    const changed = [];
+    const items = all[tab.order].filter((id) => all[tab.prefix + id]).map((id) => {
+      const fresh = tab.read(id, all[tab.prefix + id]);
+      const mine = here.get(id);
+      if (!mine) return Object.assign(fresh, { open: false, saved: true });
+      if (text(mine) !== text(fresh)) changed.push(id);
+      return Object.assign(mine, fresh);
+    });
+    const sameList = items.length === tab.items().length && items.every((t, i) => t === tab.items()[i]);
+    if (!sameList || changed.length) tab.show(items, sameList ? changed : null);
+  };
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== tab.area) return;
+    const elsewhere = Object.entries(changes).some(([key, { newValue }]) => {
+      if (key === tab.order) return JSON.stringify(newValue || []) !== JSON.stringify(tab.items().map((t) => t.id));
+      if (!key.startsWith(tab.prefix)) return false;
+      const mine = tab.items().find((t) => t.id === key.slice(tab.prefix.length));
+      return newValue ? !mine || text(mine) !== text(newValue) : Boolean(mine);
+    });
+    if (!elsewhere) return;
+    clearTimeout(timer);
+    timer = setTimeout(refreshFromStorage, 400);
+  });
+}
+// Only the cards that changed are drawn again (null: the list itself changed, so all of it).
+function redrawCards(listElement, items, changedIds, renderOne, renderAll, onReorder) {
+  if (!changedIds) {
+    renderAll();
+    return;
+  }
+  for (const id of changedIds) {
+    const old = listElement.querySelector(`.card[data-id="${id}"]`);
+    const index = items.findIndex((t) => t.id === id);
+    if (old && index >= 0) old.replaceWith(renderOne(items[index], index));
+  }
+  if (globalThis.FlyTplReorder) globalThis.FlyTplReorder.attach(listElement, onReorder);
+}
+watchElsewhere({
+  area: 'sync',
+  prefix: S.itemPrefix,
+  order: S.order,
+  items: () => templates,
+  busy: () => writing > 0 || pending.size > 0,
+  read: (id, saved) => Object.assign(id ? { id } : {}, { name: String(saved.name || ''), body: String(saved.body || '') }),
+  show(items, changedIds) {
+    templates = items;
+    redrawCards(list, templates, changedIds, renderCard, () => render(), reorder);
+  },
+});
 
 // Opened again from another lead while this page is open: switch the previews to that lead.
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -378,11 +475,52 @@ chrome.storage.onChanged.addListener((changes, area) => {
   refreshAll();
 });
 
-let nameTimer = null;
-myNameInput.addEventListener('input', () => {
-  refreshAll();
-  clearTimeout(nameTimer);
-  nameTimer = setTimeout(() => store({ [S.myName]: myNameInput.value.trim() }), SAVE_DELAY_MS);
+// ---- Your name, phone and email ----
+const minePending = new Map(); // storage key → timer, until it's saved
+const EMAIL_LOOKS_RIGHT = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function checkEmail() {
+  const value = document.getElementById('myEmail').value.trim();
+  document.getElementById('emailCheck').hidden = !value || EMAIL_LOOKS_RIGHT.test(value);
+}
+// Fills the boxes from what's saved (also when they change on another computer or tab), except one
+// you're typing in or that's about to be saved.
+async function showMine(first) {
+  const free = MINE_INPUTS.filter(({ store: saveKey }) => first || !minePending.has(saveKey)); // (before reading what's saved)
+  const mine = await T.loadMine();
+  for (const { key, store: saveKey, input } of free) {
+    if (first || (document.activeElement !== input && !minePending.has(saveKey))) input.value = mine[key];
+  }
+  if (document.activeElement !== document.getElementById('myEmail')) checkEmail();
+}
+function saveMineNow(saveKey, input) {
+  const timer = minePending.get(saveKey);
+  clearTimeout(timer);
+  return store({ [saveKey]: input.value.trim() }).then(() => {
+    if (minePending.get(saveKey) === timer) minePending.delete(saveKey); // (unless you typed on meanwhile)
+    if (saveKey === S.myEmail && !input.value.trim()) return showMine(false); // emptied: your sign-in email again
+    return undefined;
+  });
+}
+for (const { store: saveKey, input } of MINE_INPUTS) {
+  input.addEventListener('input', () => {
+    refreshAll();
+    if (globalThis.FlEmailsTab) globalThis.FlEmailsTab.refresh();
+    document.getElementById('emailCheck').hidden = true; // checked once you're done typing
+    clearTimeout(minePending.get(saveKey));
+    minePending.set(saveKey, setTimeout(() => saveMineNow(saveKey, input), SAVE_DELAY_MS));
+  });
+  input.addEventListener('blur', () => {
+    checkEmail();
+    if (minePending.has(saveKey)) saveMineNow(saveKey, input);
+    else if (!input.value.trim()) showMine(false);
+  });
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (!(area === 'sync' && T.MINE_STORES.some((key) => changes[key])) && !(area === 'local' && changes[T.ACCOUNT])) return;
+  showMine(false).then(() => {
+    refreshAll();
+    if (globalThis.FlEmailsTab) globalThis.FlEmailsTab.refresh();
+  });
 });
 document.getElementById('add').addEventListener('click', () => addTemplate('', '', true));
 watchMoveOn(list, minimizeTexts);
@@ -395,6 +533,7 @@ importFile.addEventListener('change', () => {
 });
 // Save anything still waiting when the page is closed.
 window.addEventListener('beforeunload', () => {
+  for (const { store: saveKey, input } of MINE_INPUTS) if (minePending.has(saveKey)) saveMineNow(saveKey, input);
   for (const [id, timer] of pending) {
     clearTimeout(timer);
     const template = templates.find((t) => t.id === id);

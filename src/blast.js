@@ -18,9 +18,10 @@
     crmError: '',
     templates: [],
     templateId: '',
-    myName: '',
+    mine: T.mineFrom(null, null), // your name, phone and email
     signature: '',
     log: {},
+    noEmail: {}, // "Do not email": { <email>: { name, lead, at } }
     account: null,
     sentToday: 0,
     cap: B.DAILY_CAP,
@@ -50,6 +51,8 @@
   const ICON_MORE = 'M7 10l5 5 5-5z';
   const ICON_REMOVE = 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z';
 
+  const ICON_STOP = 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z';
+
   const send = (message) =>
     new Promise((resolve) => {
       try {
@@ -77,15 +80,17 @@
     row.addresses = B.addressesOf(lead);
     const t = template();
     if (t) {
-      const values = B.valuesFromLead(lead, state.myName, AIRPORTS);
+      const values = B.valuesFromLead(lead, state.mine, AIRPORTS);
       row.filled = E.fillEmail(t, values);
     }
     if (!row.addresses.length) row.flags.push({ text: 'No email address', kind: 'block' });
-    row.canSend = Boolean(row.addresses.length && t);
+    row.stopped = B.noEmailHit(state.noEmail, row.addresses);
+    if (row.stopped) row.flags.push({ text: 'Do not email', kind: 'block' });
+    row.canSend = Boolean(row.addresses.length && t && !row.stopped);
     const warn = [];
     if (B.CLOSED_STATUS[lead.statusId]) warn.push(B.CLOSED_STATUS[lead.statusId]);
     if (row.filled) {
-      const missing = row.filled.missing.filter((key) => key !== 'my name');
+      const missing = row.filled.missing.filter((key) => !T.isMine(key));
       if (missing.length) warn.push(`No ${missing.map((key) => (LABELS[key] || key).toLowerCase()).join(', ')}`);
     }
     const got = (state.log[entry.number] || []).filter((sent) => t && sent.template === t.id).pop();
@@ -192,7 +197,11 @@
       const remove = element('button', { type: 'button', className: 'icon', title: 'Take out of the blast list' }, [icon(ICON_REMOVE)]);
       remove.setAttribute('aria-label', `Take ${name} out of the blast list`);
       remove.addEventListener('click', () => B.removeFromList([number]));
-      tr.append(element('td', {}, [box]), leadCell, to, subject, flags, element('td', {}, [element('div', { className: 'acts' }, [more, remove])]));
+      const stop = element('button', { type: 'button', className: `icon${row.stopped ? ' stop' : ''}`, disabled: !row.addresses.length }, [icon(ICON_STOP)]);
+      stop.title = row.stopped ? 'On your Do not email list. Click to allow blasts again' : 'Do not email: never send this person a blast';
+      stop.setAttribute('aria-label', row.stopped ? `Allow blasts to ${name} again` : `Never send ${name} a blast`);
+      stop.addEventListener('click', () => (row.stopped ? allowAgain(row.addresses.filter((a) => B.noEmailHit(state.noEmail, [a]))) : neverEmail(row.addresses, { name, lead: number })));
+      tr.append(element('td', {}, [box]), leadCell, to, subject, flags, element('td', {}, [element('div', { className: 'acts' }, [more, stop, remove])]));
       if (state.open.has(number) && row.filled && row.canSend) {
         tr.classList.add('open');
         tbody.append(tr, detailRow(row));
@@ -202,6 +211,44 @@
     }
     renderTotals(all);
   }
+
+  // ---------- Do not email ----------
+  async function neverEmail(addresses, about) {
+    const added = await B.addNoEmail(addresses, about);
+    if (added.length && globalThis.FlyUndo) globalThis.FlyUndo.show(`${(about && about.name) || added[0]} won’t get your blasts`, () => B.removeNoEmail(added));
+    return added;
+  }
+  async function allowAgain(addresses) {
+    const was = Object.fromEntries(addresses.map((a) => [a, state.noEmail[a.toLowerCase()]]));
+    await B.removeNoEmail(addresses);
+    if (globalThis.FlyUndo) globalThis.FlyUndo.show(`${addresses[0]} can get your blasts again`, () => B.addNoEmail(addresses, was[addresses[0]]));
+  }
+  function renderNoEmail() {
+    const entries = Object.entries(state.noEmail).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+    $('noEmailTitle').textContent = `Do not email${entries.length ? ` (${entries.length})` : ''}`;
+    const list = $('noEmailList');
+    list.textContent = '';
+    for (const [email, item] of entries) {
+      const again = element('button', { type: 'button', className: 'small', textContent: 'Allow again' });
+      again.setAttribute('aria-label', `Allow blasts to ${email} again`);
+      again.addEventListener('click', () => allowAgain([email]));
+      const about = [item.name, item.lead && `#${item.lead}`, item.at && `added ${E.formatWhen(item.at)}`].filter(Boolean).join(' · ');
+      list.append(element('div', { className: 'nitem' }, [element('span', { className: 'mail', textContent: email }), element('span', { className: 'faint', textContent: about }), again]));
+    }
+  }
+  $('noEmailForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const typed = $('noEmailInput').value.split(/[\s,;<>]+/).filter((part) => part.includes('@'));
+    const good = typed.filter((part) => B.EMAIL.test(part));
+    const note = $('noEmailNote');
+    if (!good.length) {
+      note.textContent = 'Type an email address, like name@example.com.';
+      return;
+    }
+    const added = await neverEmail(good, null);
+    note.textContent = added.length ? '' : 'Already on the list.';
+    $('noEmailInput').value = '';
+  });
 
   function detailRow(row) {
     const number = row.entry.number;
@@ -259,7 +306,8 @@
     const t = template();
     const left = state.cap - state.sentToday;
     const warnings = [];
-    if (t && /\{\s*my name\s*\}/i.test(`${t.subject} ${t.body}`) && !state.myName) warnings.push('This template uses My name, but you haven’t set your name. Add it on the Templates page.');
+    const mine = t ? T.mineMissing(E.fillEmail(t, state.mine).missing) : '';
+    if (mine) warnings.push(`This template uses your ${mine}, which you haven’t added yet. Add ${/ and /.test(mine) ? 'them' : 'it'} on the Templates page.`);
     if (t) {
       const unknown = E.fillEmail(t, {}).unknown;
       if (unknown.length) warnings.push(`This template has blanks FLE doesn’t know: ${unknown.join(', ')}. Fix them on the Templates page.`);
@@ -320,6 +368,7 @@
       signin: 'Google needs you to sign in again. Connect Gmail (top of the page), then press Resume.',
       'daily-cap': `You’ve sent ${state.cap} emails today, FLE’s daily limit. Press Resume tomorrow to send the rest.`,
       'gmail-limit': 'Gmail says you’ve reached its sending limit for now. Try Resume later.',
+      locked: 'FLE was turned off, so the rest weren’t sent. Press Resume to carry on.',
     };
     $('jobNote').hidden = !(job.status === 'paused' && notes[job.note]);
     $('jobNote').textContent = notes[job.note] || '';
@@ -388,13 +437,14 @@
   async function load() {
     const [local, sync] = await Promise.all([
       chrome.storage.local.get(null),
-      chrome.storage.sync.get(T.STORAGE.myName).catch(() => ({})),
+      chrome.storage.sync.get([...T.MINE_STORES]).catch(() => ({})),
     ]);
     state.list = Array.isArray(local[B.STORAGE.list]) ? local[B.STORAGE.list] : [];
     state.log = local[B.STORAGE.log] || {};
+    state.noEmail = local[B.STORAGE.noEmail] || {};
     state.signature = E.sanitize(local[B.STORAGE.signature] || '');
     state.job = local[B.STORAGE.job] || null;
-    state.myName = String(sync[T.STORAGE.myName] || '').trim();
+    state.mine = T.mineFrom(sync, local[T.ACCOUNT]);
     const saved = await E.loadAll();
     state.templates = saved ? saved.items : [];
     try {
@@ -409,6 +459,7 @@
     }
     renderTemplates();
     renderSignature();
+    renderNoEmail();
     renderJob();
     renderRows();
     await refreshGmail();
@@ -474,7 +525,7 @@
     if (!window.confirm(`Send “${t.name.trim() || 'this template'}” to ${plural(going.length, 'lead')} from ${from}?\n\nEach lead gets their own email. This can’t be undone.`)) return;
     const items = going.map((row) => Object.assign({ number: row.entry.number, leadId: row.lead.id, name: T.properName(row.lead.name), to: [row.addresses[0]] }, emailOf(row)));
     $('send').disabled = true;
-    const reply = await send({ type: 'flx-blast-start', items, templateId: t.id, templateName: t.name.trim() || t.subject || 'Email', fromName: state.myName });
+    const reply = await send({ type: 'flx-blast-start', items, templateId: t.id, templateName: t.name.trim() || t.subject || 'Email', fromName: state.mine['my name'] });
     if (reply && reply.ok) {
       // your edits and choices were for this blast
       state.edits.clear();
@@ -508,6 +559,11 @@
         loadDetails(false);
       }
       if (changes[B.STORAGE.log]) state.log = changes[B.STORAGE.log].newValue || {};
+      if (changes[B.STORAGE.noEmail]) {
+        state.noEmail = changes[B.STORAGE.noEmail].newValue || {};
+        renderNoEmail();
+        renderRows();
+      }
       if (changes[B.STORAGE.job]) {
         const before = state.job;
         state.job = changes[B.STORAGE.job].newValue || null;
@@ -529,9 +585,11 @@
         });
       }
     }
-    if (area === 'sync' && changes[T.STORAGE.myName]) {
-      state.myName = String(changes[T.STORAGE.myName].newValue || '').trim();
-      renderRows();
+    if ((area === 'sync' && T.MINE_STORES.some((key) => changes[key])) || (area === 'local' && changes[T.ACCOUNT])) {
+      T.loadMine().then((mine) => {
+        state.mine = mine;
+        renderRows();
+      });
     }
   });
 

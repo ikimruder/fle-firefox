@@ -46,7 +46,10 @@
     font: inherit; outline: none;
   }
   input[type="text"]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(46, 107, 85, .18); }
-  #myName { max-width: 280px; }
+  .mine { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 14px; }
+  #emailCheck { color: #b3261e; }
+  :root[data-theme="dark"] #emailCheck { color: #f28b82; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #emailCheck { color: #f28b82; } }
   .tpl-name { font-weight: 600; }
   textarea { resize: vertical; min-height: 110px; line-height: 1.45; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 8px; }
@@ -80,6 +83,8 @@
   .backup { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--muted, #6b7785); background: transparent; }
   .backup.due { color: #7a4b00; background: #fff4dd; border: 1px solid #f0c97a; }
   .backup button { flex: none; }
+  :root[data-theme="dark"] .backup.due { color: #ffd58a; background: rgba(255, 168, 0, .12); border-color: rgba(240, 201, 122, .45); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .backup.due { color: #ffd58a; background: rgba(255, 168, 0, .12); border-color: rgba(240, 201, 122, .45); } }
 </style>
 <link rel="stylesheet" href="templates-emails.css">
 </head>
@@ -94,13 +99,20 @@
       <button type="button" role="tab" id="tabEmails" aria-controls="emailsPanel" aria-selected="false">Emails</button>
     </nav>
   </header>
-  <p class="intro only-texts">Your templates show up under the template icon next to a lead’s phone number, filled in with that lead’s details. Pick one and RingCentral opens with the message typed in. They’re saved to your Chrome profile, so only you see them.</p>
-  <p class="intro only-emails">Your email templates show up under “Custom templates” in the CRM’s Preview Email window, filled in with that lead’s details. Pick one and Gmail opens with the subject and message ready to send. They’re saved on this computer; use Export and Import to move them to another one.</p>
+  <p class="intro only-texts">Your templates show up under the template icon next to a lead’s phone number, filled in with that lead’s details. Pick one and RingCentral opens with the message typed in. Only you see them, and they follow you through your Google Drive.</p>
+  <p class="intro only-emails">Your email templates show up under “Custom templates” in the CRM’s Preview Email window, filled in with that lead’s details. Pick one and Gmail opens with the subject and message ready to send. Only you see them, and they follow you through your Google Drive. To share one with a teammate, use Export and Import.</p>
 
   <section class="card">
-    <label class="field" for="myName">Your name</label>
-    <input type="text" id="myName" placeholder="e.g. Evan" autocomplete="off" maxlength="60">
-    <p class="hint">Used wherever a template has {my name}.</p>
+    <div class="mine">
+      <div><label class="field" for="myName">Your name</label>
+        <input type="text" id="myName" placeholder="e.g. Evan" autocomplete="off" maxlength="60"></div>
+      <div><label class="field" for="myPhone">Your phone</label>
+        <input type="text" id="myPhone" inputmode="tel" placeholder="e.g. (305) 555-0100" autocomplete="off" maxlength="40"></div>
+      <div><label class="field" for="myEmail">Your email</label>
+        <input type="text" id="myEmail" inputmode="email" placeholder="e.g. evan@flyluxury.com" autocomplete="off" spellcheck="false" maxlength="120"></div>
+    </div>
+    <p class="hint">Used wherever a template has {my name}, {my phone} or {my email}.</p>
+    <p class="hint" id="emailCheck" role="status" hidden>That email address doesn’t look right.</p>
   </section>
 
   <div id="textsPanel" role="tabpanel" aria-labelledby="tabTexts" class="only-texts">
@@ -137,6 +149,8 @@
 </main>
 <script src="text-templates-core.js"></script>
 <script src="email-templates-core.js"></script>
+<script src="fle-undo.js"></script>
+<script src="tpl-reorder.js"></script>
 <script src="templates.js"></script>
 <script src="templates-emails.js"></script>
 <script src="templates-backup.js"></script>

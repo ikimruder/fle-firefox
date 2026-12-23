@@ -69,6 +69,7 @@
   }
 
   function start(root) {
+    (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('leads-list'); // fle-selfcheck.js
     const document = root.document;
     const ATTR = 'data-flx-req';
     const ROW_COLD = 'data-flx-cold';
@@ -326,7 +327,10 @@
     } catch (_error) {
       store = null;
     }
-    const saved = { follow: new Map(), pqDate: new Map() };
+    const saved = { follow: new Map(), pqDate: new Map(), done: {} };
+    // "⏳ No follow-up" clicked: { leadId: 'YYYY-MM-DD' } — hidden for STALE_DAYS from that day, as if followed up.
+    const DONE_KEY = 'flxStaleDone';
+    if (store) store.get(DONE_KEY).then((items) => { saved.done = (items && items[DONE_KEY]) || {}; soon(); }).catch(() => null);
     const asking = new Set();
     function fetchSaved(ids) {
       if (!store) return;
@@ -356,6 +360,8 @@
           const value = v && typeof v.newValue === 'string' ? v.newValue : '';
           if (k.startsWith(FOLLOW_PREFIX)) { saved.follow.set(k.slice(FOLLOW_PREFIX.length), value); touched = true; }
           if (k.startsWith(PQ_DATE_PREFIX)) { saved.pqDate.set(k.slice(PQ_DATE_PREFIX.length), value); touched = true; }
+          if (k === DONE_KEY) { saved.done = (v && v.newValue) || {}; touched = true; }
+          if (k === 'fleLaterOnV1') touched = true; // a Later On reminder moved: "No follow-up" may come or go
         }
         if (touched) soon();
       });
@@ -429,6 +435,39 @@
       const m = /^(\d{1,2})-(\d{1,2})-(\d{4})\b/.exec(text || ''); // 20-12-2026 16:17 (day first)
       return m ? dayNumber(Number(m[3]), Number(m[2]), Number(m[1])) : null;
     }
+    // On Later On with a reminder that hasn't come round yet (e.g. "call me on May 23"): no "No follow-up"
+    // until that day (on the reminder's own clock).
+    function laterWaits(id) {
+      try {
+        const later = root.FleLaterOn && root.FleLaterOn.reminderOf ? root.FleLaterOn.reminderOf(id) : null;
+        const RT = root.FlyRemindTime;
+        return Boolean(later && later.item && later.date && RT && RT.status(later.item).order >= 1);
+      } catch (_error) {
+        return false;
+      }
+    }
+    function markFollowedUp(id) {
+      if (!store || !/^\d{4,12}$/.test(id || '')) return;
+      const now = new Date();
+      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      const next = {};
+      for (const [lead, at] of Object.entries(saved.done)) if (today - isoDayNumber(at) < 30) next[lead] = at; // keep a month
+      const before = saved.done[id];
+      next[id] = day;
+      saved.done = next;
+      store.set({ [DONE_KEY]: next }).then(() => {
+        // Undo (fle-undo.js): the tag comes back.
+        const U = root.FlyUndo;
+        if (U) U.show('Marked as followed up', () => {
+          const back = { ...saved.done };
+          if (before) back[id] = before; else delete back[id];
+          saved.done = back;
+          soon();
+          return store.set({ [DONE_KEY]: back });
+        });
+      }).catch(() => null);
+    }
     function staleMarks(rows, now) {
       const onSent = listView() === 'pq-sent';
       if (onSent) fetchSaved(rows.map((r) => r.id));
@@ -441,7 +480,9 @@
           const pq = isoDayNumber(saved.pqDate.get(id));
           const from = pq !== null ? pq : assignedDayNumber(cellText(row, cols.assigned));
           const age = from === null ? null : today - from;
-          if (age !== null && age >= STALE_DAYS) {
+          const done = isoDayNumber(saved.done[id]);
+          const followedUp = done !== null && today - done < STALE_DAYS;
+          if (age !== null && age >= STALE_DAYS && !followedUp && !laterWaits(id)) {
             title = pq !== null
               ? `PQ sent ${age} days ago and no follow-up date set`
               : `Assigned ${age} days ago and no follow-up date set (open the lead once so FLE sees the PQ's date)`;
@@ -456,7 +497,19 @@
           mark = document.createElement('span');
           mark.className = STALE;
           mark.textContent = '⏳ No follow-up';
+          mark.setAttribute('role', 'button');
+          mark.tabIndex = 0;
+          const dismiss = (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            markFollowedUp(mark.dataset.lead);
+            mark.remove();
+          };
+          mark.addEventListener('click', dismiss);
+          mark.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') dismiss(event); });
         }
+        mark.dataset.lead = id;
+        title = `${title} · Click once you’ve followed up (or it can wait): hidden for ${STALE_DAYS} days`;
         if (mark.title !== title) mark.title = title;
         if (mark.parentElement !== cell) cell.append(mark);
       }

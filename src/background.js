@@ -210,31 +210,6 @@ async function showGmailTab(nearTab) {
   return tab;
 }
 
-// Switch to your open Basis tab (one in nearTab's window first, then the most recently used),
-// or open Basis next to nearTab if none is open.
-const BASIS_TABS = 'https://agentsearch.vercel.app/*';
-const BASIS_URL = 'https://agentsearch.vercel.app/search';
-async function showBasisTab(nearTab) {
-  const tabs = await chrome.tabs.query({ url: BASIS_TABS });
-  tabs.sort(
-    (a, b) =>
-      Number(b.windowId === (nearTab && nearTab.windowId)) - Number(a.windowId === (nearTab && nearTab.windowId)) ||
-      (b.lastAccessed || 0) - (a.lastAccessed || 0),
-  );
-  let tab = tabs[0];
-  if (tab) {
-    tab = await chrome.tabs.update(tab.id, { active: true });
-    await chrome.windows.update(tab.windowId, { focused: true });
-    return tab;
-  }
-  const options = { url: BASIS_URL, active: true };
-  if (nearTab) {
-    options.windowId = nearTab.windowId;
-    options.index = nearTab.index + 1;
-  }
-  return chrome.tabs.create(options);
-}
-
 // Runs inside the Gmail tab: search Gmail for the client's address, so your conversations with
 // them show behind the new message. Must be self-contained.
 async function gmailSearch(address) {
@@ -369,11 +344,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (fromForm) showGmailTab(sender.tab).catch(() => chrome.tabs.create({ url: NEW_GMAIL_URL, active: true }));
     return false;
   }
-  // "Move to basis" on the same page: your open Basis tab (this window first), or a new one.
-  if (message && message.type === 'flx-open-basis') {
-    const fromForm = sender && sender.tab && BASIS_FORM_PAGE.test(sender.url || sender.tab.url || '');
-    sendResponse({ ok: fromForm });
-    if (fromForm) showBasisTab(sender.tab).catch(() => chrome.tabs.create({ url: BASIS_URL, active: true }));
+  // Sabre Red Web's "Send to…" (sabre-send.js): the *IA / VI* (and WPNC Pub Price) go to that lead's
+  // Add PQ (pq-send.js). The lead's tab comes to the front, or opens next to Sabre.
+  if (message && message.type === 'flx-send-pq') {
+    const fromSabre = sender && sender.tab && /^https:\/\/srw\.sabre\.com\//.test(sender.url || sender.tab.url || '');
+    const leadId = String(message.leadId || '');
+    const pub = message.pub === null || message.pub === undefined ? null : Number(message.pub);
+    const ok =
+      fromSabre && /^\d{4,12}$/.test(leadId) &&
+      typeof message.ia === 'string' && message.ia.trim() && message.ia.length <= 8000 &&
+      typeof message.vi === 'string' && message.vi.trim() && message.vi.length <= 20000 &&
+      (pub === null || (Number.isFinite(pub) && pub > 1 && pub < 10000000));
+    sendResponse({ ok: Boolean(ok) });
+    if (ok) sendPqToLead(sender.tab, { leadId, ia: message.ia, vi: message.vi, pub }).catch(() => null);
     return false;
   }
   // The small X on the same page: closes that tab.
@@ -385,7 +368,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   // Preview Email window: "Open in Gmail" for one of your email templates (email-templates.js).
   if (message && message.type === 'flx-email-gmail') {
-    const fromCrm = sender && sender.tab && CRM_LEAD_URL.test(sender.url || sender.tab.url || '');
+    // Any CRM page: sender.url is the address the tab first loaded, so a lead opened from the list (without
+    // a full page load) still says /leads there, and "Open in Gmail" only worked after a refresh (1.5.2).
+    const fromCrm = sender && sender.tab && CRM_PAGE.test(sender.url || sender.tab.url || '');
     const to = Array.isArray(message.to) ? message.to.filter((address) => typeof address === 'string' && EMAIL.test(address)).slice(0, 20) : [];
     const ok =
       fromCrm &&
@@ -550,6 +535,20 @@ chrome.runtime.onInstalled.addListener((details) => {
 // Older versions put work tabs to sleep with an alarm; stop it on install or update.
 const OLD_SLEEP_ALARM = 'flx-sleep-tabs';
 
+// Sabre → the lead's Add PQ: its tab comes to the front (or opens), then pq-send.js fills Add PQ.
+async function sendPqToLead(fromTab, pq) {
+  const url = `https://crm.flyluxury.com/leads/${pq.leadId}`;
+  const [tab] = await chrome.tabs.query({ url: [url, `${url}?*`, `${url}#*`, `${url}/`] }).catch(() => []);
+  if (tab) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => null);
+    await chrome.storage.local.set({ flxSendPq: Object.assign({ at: Date.now() }, pq) });
+    return;
+  }
+  await chrome.storage.local.set({ flxSendPq: Object.assign({ at: Date.now() }, pq) });
+  await chrome.tabs.create({ url, active: true, windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id });
+}
+
 // Reminders with times (1.5.1+). A Later On reminder with a time (Cairo clock) pops up a notification
 // when it's due: click it to open the lead; Snooze 15 min or Done (clears the reminder; the lead stays
 // on Later On). Missed while Chrome was closed → shown when it opens (up to a day late). The FLE icon
@@ -567,7 +566,7 @@ const FlyReminders = (() => {
   const SNOOZE_MIN = 15;
   const BUTTONS = !/firefox/i.test(self.navigator ? self.navigator.userAgent : '');
   const SAFE = /^\d{4,12}$/;
-  const stamp = (item) => `${item.reminderDate} ${item.reminderTime}`;
+  const stamp = (item) => `${item.reminderDate} ${item.reminderTime}${item.reminderIn === 'client' ? ` ${item.clientZone}` : ''}`;
   const nameOf = (id, item) => String((item.fields && item.fields.client) || item.name || `Lead ${id}`).slice(0, 80);
 
   async function badge(lock, count) {
@@ -585,12 +584,15 @@ const FlyReminders = (() => {
   }
 
   async function notify(id, item) {
-    const client = item.clientZone ? T.clientText(item.reminderDate, item.reminderTime, item.clientZone) : '';
+    // Your time, and theirs when their time zone is known: "Lead 123 · 1:00 AM (3:00 PM PST for the client)"
+    const at = T.dueAt(item);
+    const their = T.validZone(item.clientZone) ? T.wall(at, item.clientZone) : null;
+    const client = their ? `${T.label(their.time)} ${T.zoneAbbr(item.clientZone, at)}` : '';
     const options = {
       type: 'basic',
       iconUrl: chrome.runtime.getURL('icons/icon128.png'),
       title: `Follow up: ${nameOf(id, item)}`,
-      message: `Lead ${id} · ${T.label(item.reminderTime)}${client ? ` (${client} for the client)` : ''}`,
+      message: `Lead ${id} · ${T.label(T.wall(at).time)}${client ? ` (${client} for the client)` : ''}`,
       contextMessage: 'FLE reminder · click to open the lead',
       priority: 2,
       requireInteraction: true,
@@ -677,12 +679,14 @@ const FlyReminders = (() => {
     return change(id, (item) => {
       item.reminderDate = later.date;
       item.reminderTime = later.time;
+      item.reminderIn = 'me'; // 15 minutes from now on your clock
     });
   }
   function done(id) {
     return change(id, (item) => {
       delete item.reminderDate;
       delete item.reminderTime;
+      delete item.reminderIn;
     });
   }
   async function openLead(id) {

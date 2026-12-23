@@ -41,6 +41,7 @@
   let exists = false;
   let liveBlocked = new Set(); // blocked in the published file
   let peopleList = null; // from your Apps Script
+  let problemList = null; // FLE 1.5.2+: problems FLE reported (null: the script is older and doesn't send them)
 
   const lines = (text) => text.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -114,7 +115,7 @@
     liveBlocked = new Set((data.blockedEmails || []).map((e) => String(e).toLowerCase()));
   }
 
-  // ---------- People: who uses FLE (each copy checks in about once a day) ----------
+  // ---------- People: who uses FLE (each 1.5.2+ copy checks in about every hour; 1.5.1 once a day) ----------
   const olderThan = (a, b) => {
     const pa = String(a || '0').split('.').map(Number);
     const pb = String(b || '0').split('.').map(Number);
@@ -157,11 +158,13 @@
     const newest = { chrome: $('cLatest').value.trim(), firefox: $('fLatest').value.trim() };
     const people = peopleList.slice().sort((a, b) => Date.parse(b.lastSeen || 0) - Date.parse(a.lastSeen || 0));
     const count = (b) => people.filter((p) => p.browser === b).length;
+    const since = (p) => Date.now() - Date.parse(p.lastSeen || 0);
+    const activeNow = people.filter((p) => since(p) <= 65 * 60000).length;
     const old = people.filter((p) => newest[p.browser] && olderThan(p.version, newest[p.browser])).length;
     note.className = 'hint';
     note.textContent = people.length
-      ? `${people.length} ${people.length === 1 ? 'person' : 'people'} · Chrome ${count('chrome')} · Firefox ${count('firefox')}${old ? ` · ${old} on an old version` : ''}`
-      : 'Nobody has checked in yet. Each FLE 1.5.1+ checks in within a few hours of your control file having this address (or right after they sign in).';
+      ? `${people.length} ${people.length === 1 ? 'person' : 'people'} · ${activeNow} active in the last hour · Chrome ${count('chrome')} · Firefox ${count('firefox')}${old ? ` · ${old} on an old version` : ''}`
+      : 'Nobody has checked in yet. Each FLE checks in within an hour of your control file having this address (or right after they sign in).';
     table.textContent = '';
     if (!people.length) return;
     const head = el('tr');
@@ -178,8 +181,19 @@
       const browser = p.browser === 'firefox' ? 'Firefox' : p.browser === 'chrome' ? 'Chrome' : 'Other';
       fle.append(el('span', `${browser} ${p.version || '?'}`));
       if (newest[p.browser] && olderThan(p.version, newest[p.browser])) fle.append(el('span', 'old', 'tag old'));
-      const seen = el('td', ago(p.lastSeen), Date.now() - Date.parse(p.lastSeen || 0) > 7 * 86400000 ? 'quiet-text' : '');
-      seen.title = p.lastSeen ? new Date(p.lastSeen).toLocaleString() : '';
+      const theirs = (problemList || []).filter((x) => String(x.email).toLowerCase() === email);
+      if (theirs.length) {
+        const warn = el('span', `⚠ ${theirs.length}`, 'tag warn');
+        warn.title = theirs.map((x) => `${x.site}: ${x.detail}`).join('\n');
+        fle.append(warn);
+      }
+      // Active in the last hour (green), seen today, or not seen for 3+ days (faded). 1.5.1 copies check in once a day.
+      const gone = since(p);
+      const state = gone <= 65 * 60000 ? 'now' : gone <= 24 * 3600000 ? 'today' : gone > 3 * 86400000 ? 'away' : '';
+      const seen = el('td', null, state === 'away' ? 'quiet-text' : '');
+      if (state) seen.append(el('span', '', `seen-dot ${state}`));
+      seen.append(document.createTextNode(state === 'now' ? 'Active now' : ago(p.lastSeen)));
+      seen.title = `${p.lastSeen ? new Date(p.lastSeen).toLocaleString() : ''}${state === 'away' ? ' · not seen for 3+ days' : state === 'now' ? ' · checked in within the last hour' : ''}`;
       const act = el('td', null, 'act');
       if (email === ADMIN) act.append(el('span', 'you', 'tag'));
       else if (blocked.has(email)) {
@@ -200,6 +214,31 @@
       body.append(row);
     }
     table.append(body);
+    renderProblems();
+  }
+  // Problems FLE reported in the last 14 days: a part that didn't start, or a page it couldn't read.
+  function renderProblems() {
+    const box = $('problems');
+    box.textContent = '';
+    if (problemList === null) {
+      box.append(el('div', 'To see problems FLE runs into (FLE 1.5.2 and later), update your People script: paste the new FLE People Apps Script.gs, then Deploy → Manage deployments → ✏️ → Version: New version → Deploy.', 'hint'));
+      return;
+    }
+    box.append(el('h3', `Problems · last 14 days${problemList.length ? ` (${problemList.length})` : ''}`));
+    if (!problemList.length) {
+      box.append(el('div', 'Nothing reported. Each FLE checks that its parts started on every site it works on, and reports what didn’t.', 'hint'));
+      return;
+    }
+    const list = el('ul');
+    for (const x of problemList) {
+      const item = el('li');
+      const browser = x.browser === 'firefox' ? 'Firefox' : x.browser === 'chrome' ? 'Chrome' : 'Other';
+      item.append(el('div', `${x.site} · ${x.kind === 'page' ? 'couldn’t read the page' : 'part didn’t start'} · ${x.detail}`, 'what'));
+      const times = Number(x.times) > 1 ? ` · ${x.times}×` : '';
+      item.append(el('div', `${x.name || String(x.email).split('@')[0]} · ${browser} ${x.version}${times} · ${ago(x.lastSeen)}`, 'meta'));
+      list.append(item);
+    }
+    box.append(list);
   }
   const PEOPLE_ERRORS = {
     'no-address': 'Paste your Apps Script address below, then Refresh.',
@@ -215,6 +254,7 @@
         void chrome.runtime.lastError;
         if (answer && answer.ok && Array.isArray(answer.people)) {
           peopleList = answer.people;
+          problemList = Array.isArray(answer.problems) ? answer.problems : null;
           renderPeople();
           return;
         }
@@ -250,12 +290,23 @@
       live.className = data.off ? 'warn' : 'ok';
       live.textContent = `${bits.join(' · ')}. Edit below and publish to change it.`;
     } catch (_error) {
+      // Filled from the copy this FLE read last, so publishing from here never drops your settings.
+      const stored = await chrome.storage.local.get('flxControl').catch(() => ({}));
+      const last = stored && stored.flxControl;
       live.className = 'warn';
-      live.textContent = 'Couldn’t reach your GitHub page right now. You can still build a new file below.';
+      if (last && last.data && typeof last.data === 'object') {
+        exists = true;
+        fill(last.data);
+        live.textContent = `Couldn’t reach your GitHub page right now. Below is what FLE read from it ${ago(new Date(last.at).toISOString())}.`;
+      } else {
+        live.textContent = 'Couldn’t reach your GitHub page right now, so the boxes below are empty. Don’t publish from here until it’s back (reload this page): it would clear your settings.';
+      }
     }
     render();
     loadPeople();
   }
+  // While this page is open: the People list again every hour (each FLE checks in about hourly).
+  setInterval(() => { if ($('people')) loadPeople(); }, 60 * 60000);
 
   function copy(text) {
     const box = document.createElement('textarea');
@@ -290,10 +341,11 @@
       <h2>People <button type="button" class="quiet small" id="peopleRefresh">Refresh</button></h2>
       <div id="peopleNote" class="hint">Loading…</div>
       <table id="people"></table>
+      <div id="problems"></div>
       <div id="peopleStatus" class="hint"></div>
       <label class="field" for="roster">People list address (your Apps Script)</label>
       <input type="text" id="roster" placeholder="https://script.google.com/macros/s/…/exec">
-      <p class="hint">Saved in your control file: every FLE 1.5.1+ checks in there about once a day with the person’s name, email, version and browser. ✕ adds someone to Block accounts.</p>
+      <p class="hint">Saved in your control file: every FLE checks in there about every hour (1.5.1: once a day) with the person’s name, email, version and browser. The list refreshes itself every hour while this page is open. ✕ adds someone to Block accounts.</p>
     </div>
 
     <div class="card">
@@ -318,7 +370,8 @@
         <div><label class="field" for="cMin">Oldest version still allowed</label><input type="text" id="cMin" placeholder="1.5"></div>
       </div>
       <label class="field" for="cUrl">Download link for the newest version (optional)</label>
-      <input type="text" id="cUrl" placeholder="https://…">
+      <input type="text" id="cUrl" placeholder="https://…/FLE.zip">
+      <p class="hint">With a link, the message gets a <b>Get it</b> button. FLE 1.6 and later download the file in place, without showing the address. Older copies open the link in a tab, so its address can be seen.</p>
       <label class="field" for="cMsg">Update message (optional)</label>
       <input type="text" id="cMsg" maxlength="200" placeholder="FLE {version} is out. Ask Evan for it.">
       <p class="hint">Older than "oldest allowed": FLE stops and asks for the new one. Older than "newest": a small "FLE x is out" bar shows. Your message replaces the standard text in both (and in the FLE menu); {version} becomes the newest version. Empty: the standard text. Copies from before this option show the standard text.</p>

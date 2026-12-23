@@ -11,6 +11,12 @@
     const key = `${location.pathname}|${where}`;
     if (shownFor.has(key) || !document.body) return;
     shownFor.add(key);
+    // Also to Evan's People list (once a day per problem), without anyone pressing Report.
+    try {
+      chrome.runtime.sendMessage({ type: 'flx-report', kind: 'page', site: location.hostname, detail: `${String(where).slice(0, 80)}: ${String(detail).slice(0, 200)}` }, () => void chrome.runtime.lastError);
+    } catch (_error) {
+      // FLE was reloaded: this page still runs the old copy
+    }
     let box = document.getElementById('flx-alarm');
     if (box) box.remove();
     box = document.createElement('div');

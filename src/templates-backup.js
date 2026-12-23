@@ -86,7 +86,23 @@
     }
     const buttons = document.createElement('span');
     buttons.style.cssText = 'display:inline-flex;gap:6px;flex:none';
-    if (sync && sync.state !== 'off') {
+    if (sync && sync.state === 'signin') {
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'small';
+      again.id = 'syncSignIn';
+      again.textContent = 'Sign in';
+      again.addEventListener('click', () => {
+        again.disabled = true;
+        again.textContent = 'Signing in…';
+        chrome.runtime.sendMessage({ type: 'flx-signin' }, (reply) => {
+          void chrome.runtime.lastError;
+          if (reply && reply.ok) chrome.runtime.sendMessage({ type: 'flx-sync-now' }, () => { void chrome.runtime.lastError; render().catch(() => null); });
+          else render(reply && reply.reason === 'not-fly-luxury' ? `${reply.email || 'That account'} isn’t a Fly Luxury account.` : '').catch(() => null);
+        });
+      });
+      buttons.append(again);
+    } else if (sync && sync.state !== 'off') {
       const now = document.createElement('button');
       now.type = 'button';
       now.className = 'small';

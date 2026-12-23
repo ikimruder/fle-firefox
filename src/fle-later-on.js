@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('later-on'); // fle-selfcheck.js
   const KEY = "fleLaterOnV1";
   const SAFE = /^\d{4,12}$/;
   const detail = /^\/leads\/(\d{4,12})\/?$/;
@@ -25,9 +26,31 @@
   }
   function validDate(value) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value||"")) return false;
+    if(value<"2000") return false; // a year half typed: 0002, 0020, 0202
     const d=new Date(value+"T00:00:00Z");
     return !Number.isNaN(+d)&&d.toISOString().slice(0,10)===value;
   }
+  // A date box typed into goes through 0002-01-08, 0020-…, 0202-… before 2027, and is empty while a part of
+  // it is being retyped. onSet gets only real dates; "" (cleared) only once it stays empty for a moment or
+  // you leave the box, so retyping the day doesn't lose the reminder and its time.
+  const CLEAR_AFTER_MS=1200;
+  function watchDate(input,onSet) {
+    let clearing=0,last=input.value;
+    const stop=()=>{clearTimeout(clearing);clearing=0;};
+    const set=v=>{stop();if(v===last)return;last=v;onSet(v);};
+    input.addEventListener("focus",()=>{if(!clearing)last=input.value;});
+    input.addEventListener("change",()=>{
+      stop();
+      if(validDate(input.value)) set(input.value);
+      else if(!input.value) clearing=setTimeout(()=>{if(!input.value)set("");},CLEAR_AFTER_MS);
+    });
+    input.addEventListener("blur",()=>{
+      if(clearing&&!input.value) set("");
+      else if(input.value&&!validDate(input.value)) input.value=last; // left half typed
+      stop();
+    });
+  }
+  const pageTheme=()=>document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light"; // the CRM's mode
   const RT=globalThis.FlyRemindTime;
   const validTime=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v||"");
   // 1.5.1: a reminder can have a time (Cairo clock); remind-time.js says when it's due.
@@ -40,25 +63,74 @@
     return {order:2,label:""};
   }
   const sortKey=item=>RT?RT.sortKey(item):(validDate(item.reminderDate)?item.reminderDate:"9999-99-99");
+  // Undo (fle-undo.js): a lead taken off Later On (whole) or a cleared reminder comes back as it was,
+  // with the lead page's follow-up date. Nothing is overwritten if it was set again meanwhile.
+  const nameOf=(item,id)=>{const n=String(item&&item.name||"").trim();return n?"\u201c"+(n.length>32?n.slice(0,31)+"\u2026":n)+"\u201d":"Lead "+id;};
+  function undoBar(text,restoreFn){ try{ globalThis.FlyUndo&&globalThis.FlyUndo.show(text,restoreFn); }catch{} }
+  function restore(id,item,date,whole){
+    return local.get(KEY).then(({[KEY]:store})=>{
+      const next={...(store||{})};
+      if(whole){ if(next[id]) return; next[id]=item; }
+      else {
+        if(!next[id]||next[id].reminderDate) return;
+        const back={...next[id]};
+        for(const k of ["reminderDate","reminderTime","reminderIn"]) if(item[k]) back[k]=item[k];
+        next[id]=back;
+      }
+      const writes={[KEY]:next};
+      if(validDate(date)) writes["fleSentFollowOn:"+id]=date;
+      return local.set(writes).then(()=>{saved=next;schedule();});
+    });
+  }
   // value: a date ("" clears the reminder, time too), or {date,time} (a time needs a date: today if none).
-  function saveReminder(id,value) {
+  function saveReminder(id,value,tries=0) {
     const set=typeof value==="object"&&value?value:{date:value};
-    if(set.time&&!set.date) set.date=saved[id]?.reminderDate||(RT?RT.wall(Date.now()).date:todayInCairo());
-    if(!ready||!SAFE.test(id)||!saved[id]||busy||(set.date&&!validDate(set.date))||(set.time&&!validTime(set.time))) return;
+    if(set.time&&!set.date) set.date=saved[id]?.reminderDate||(RT?RT.wall(Date.now(),RT.zoneOf(withMode(saved[id]||{},set.mode))).date:todayInCairo());
+    if(!ready||!SAFE.test(id)||!saved[id]||(set.date&&!validDate(set.date))||(set.time&&!validTime(set.time))) return;
+    if(busy){if(tries<30)setTimeout(()=>saveReminder(id,value,tries+1),100);return;} // another save is on its way: right after it
     const value2=set.date||"";
     busy=true;
     local.get(KEY).then(({[KEY]:existing})=>{
       const next={...(existing||{})};
       if(!next[id]) return;
-      const item={...next[id]};
+      const item={...next[id]}, before={...next[id]};
+      const mode=withMode(item,set.mode); // before the date: a new reminder may start on the client's clock
       if(value2) item.reminderDate=value2; else {delete item.reminderDate;delete item.reminderTime;}
+      if(!value2&&before.reminderDate) undoBar("Reminder cleared for "+nameOf(before,id),()=>restore(id,before,before.reminderDate,false));
       if(value2&&"time" in set){ if(set.time) item.reminderTime=set.time; else delete item.reminderTime; }
+      if(value2&&mode.reminderIn) item.reminderIn=mode.reminderIn; else delete item.reminderIn;
       next[id]=item;
       // The lead page's follow-up date shows the same date (fle-sent-follow-trial.js).
       const follow="fleSentFollowOn:"+id;
       return local.set({[KEY]:next}).then(()=>{saved=next;return value2?local.set({[follow]:value2}):local.remove(follow);});
     }).catch(()=>{window.alert("Could not save the reminder. Please try again.");})
       .finally(()=>{busy=false;schedule();});
+  }
+  // Whose clock: an explicit choice ('client' / 'me'); a reminder from before keeps yours; a new one (no
+  // date yet) starts on the client's when their time zone is known ("call me at 3 tomorrow").
+  function withMode(item,mode) {
+    if(mode==="client"||mode==="me") return {reminderIn:mode};
+    if(item.reminderIn) return {reminderIn:item.reminderIn};
+    return !item.reminderDate&&RT&&RT.validZone(item.clientZone)?{reminderIn:"client"}:{};
+  }
+  // [ My time | Client time ] for a lead whose time zone is known; mode() says which is on.
+  function modeToggle(zone,mode,onPick) {
+    const box=make("span");
+    box.className="fle-when-mode";
+    box.setAttribute("role","group");
+    box.setAttribute("aria-label","Whose time");
+    box.style.cssText="display:inline-flex;margin-inline-start:4px;border:1px solid var(--flx-line,#d9e1ea);border-radius:6px;overflow:hidden;vertical-align:middle";
+    for(const [value,text,title] of [["me","My time","The date and time are on your clock (Cairo)"],["client","Client time","The date and time are on the client’s clock ("+RT.place(zone)+")"]]){
+      const b=make("button",text);
+      b.type="button";b.title=title;b.dataset.mode=value;
+      const on=mode()===value;
+      b.setAttribute("aria-pressed",String(on));
+      b.style.cssText="all:unset;cursor:pointer;padding:4px 9px;font:inherit;font-size:12.5px;white-space:nowrap;"+(on?"background:#335b4e;color:#fff":"color:inherit");
+      // (a date or time box keeping the focus would hold back the redraw with the new line)
+      b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();document.activeElement?.blur?.();if(mode()!==value)onPick(value);});
+      box.append(b);
+    }
+    return box;
   }
   function inFollowUp() {
     return list.test(location.pathname) && new URLSearchParams(location.search).get("view") === "followup";
@@ -130,7 +202,7 @@
     return {
       cell:classClean(el.getAttribute("class")),
       badge:classClean(badge===el?"":badge.getAttribute("class")),
-      fg:colorClean(style.color),bg:colorClean(style.backgroundColor),
+      fg:colorClean(style.color),bg:colorClean(style.backgroundColor),theme:pageTheme(),
       icon:icon?saveIcon(icon):null,
       iconW:iconBox?.width?Math.max(11,Math.min(22,Math.round(iconBox.width))):undefined,
       iconH:iconBox?.height?Math.max(11,Math.min(22,Math.round(iconBox.height))):undefined,
@@ -144,8 +216,11 @@
     td.className=classClean(data.cell);
     const label=make("span");
     label.className=classClean(data.badge);
-    if(data.fg) label.style.color=colorClean(data.fg);
-    if(data.bg) label.style.backgroundColor=colorClean(data.bg);
+    // The CRM's own colours, as they were on the list. Without a background of its own (plain text) they only
+    // fit the mode they were saved in: white text saved in dark mode would vanish in light mode.
+    const solid=colorClean(data.bg)&&!/^(?:transparent|rgba\([^)]*,\s*0(?:\.0+)?\))$/i.test(data.bg);
+    if(data.fg&&(solid||data.theme===pageTheme())) label.style.color=colorClean(data.fg);
+    if(solid) label.style.backgroundColor=colorClean(data.bg);
     if(data.label) label.title=data.label;
     if(Array.isArray(data.requestParts)&&data.requestParts.length) {
       label.className="flx-req";
@@ -274,7 +349,10 @@
     if (busy || !ready || !SAFE.test(id)) return;
     busy = true;
     const cacheKey=rowCacheKey;
-    local.get(remove?KEY:[KEY,cacheKey]).then(({[KEY]: store,[cacheKey]: snapshot}) => {
+    const follow="fleSentFollowOn:"+id;
+    local.get(remove?[KEY,follow]:[KEY,cacheKey]).then((got) => {
+      const store=got[KEY], snapshot=remove?null:got[cacheKey];
+      const gone=remove&&store&&store[id]?{...store[id]}:null, goneDate=remove?got[follow]:"";
       const next = {...(store || {})};
       if (remove) delete next[id];
       else {
@@ -283,7 +361,8 @@
       }
       return local.set({[KEY]:next}).then(() => {
         saved=next;
-        if (remove) void local.remove("fleSentFollowOn:"+id).catch(()=>{});
+        if (remove) void local.remove(follow).catch(()=>{});
+        if (gone) undoBar(nameOf(gone,id)+" removed from Later On",()=>restore(id,gone,goneDate,true));
         if(snapshot?.id===id) void local.get(cacheKey).then(r=>{
           if(r[cacheKey]?.at===snapshot.at) return local.remove(cacheKey);
         }).catch(()=>{});
@@ -304,8 +383,29 @@
     return /^(lead details|avia crm|leads)$/i.test(s) ? "" : s.slice(0,100);
   }
   let decoratedSelect=null;
+  // The menu's own text ("Follow up") is hidden while "Later On" is written over it. Set on the element
+  // itself: the CRM forces its text colour in dark mode (color:…!important), which beat a style rule and
+  // left both texts on top of each other.
+  function showSelectText(select) {
+    select.removeAttribute("data-fle-later-display");
+    for(const p of ["color","transition","--fle-later-text"]) select.style.removeProperty(p);
+  }
+  function hideSelectText(select) {
+    // Its real colour, from a copy (the menu itself may already be hidden, or still fading between themes).
+    const probe=select.cloneNode(false);
+    probe.removeAttribute("id");probe.removeAttribute("data-fle-later-display");
+    probe.style.cssText="position:absolute;visibility:hidden;pointer-events:none;transition:none";
+    select.after(probe);
+    const color=window.getComputedStyle(probe).color;
+    probe.remove();
+    select.style.setProperty("--fle-later-text",color);
+    select.style.setProperty("transition","none","important");
+    select.style.setProperty("color","transparent","important");
+    select.setAttribute("data-fle-later-display",pageTheme());
+    return color;
+  }
   function resetDetailDisplay() {
-    decoratedSelect?.removeAttribute("data-fle-later-display");
+    if(decoratedSelect) showSelectText(decoratedSelect);
     decoratedSelect=null;
     get(actionId)?.remove();
     window.removeEventListener("resize",schedule);
@@ -321,7 +421,7 @@
       option=make("option","Later On");
       option.value=localValue;
       option.setAttribute("data-fle-later-on","");
-      option.title="Saved locally. CRM status is unchanged.";
+      option.title="FLE’s own list (synced to your Drive). The CRM status doesn’t change.";
       select.append(option);
     }
     const optionLabel=marked?"Later On ✓":"Later On";
@@ -334,7 +434,7 @@
     if(!get("fle-later-display-style")){
       const style=make("style");
       style.id="fle-later-display-style";
-      style.textContent="select[data-fle-later-display]{color:transparent!important}select[data-fle-later-display] option{color:CanvasText!important}";
+      style.textContent="select[data-fle-later-display] option{color:var(--fle-later-text,CanvasText)!important}"; // the open list stays readable
       document.documentElement.append(style);
     }
     let label=get(actionId);
@@ -343,7 +443,7 @@
       label=make("span","Later On");
       label.id=actionId;
       label.setAttribute("role","status");
-      label.title="Saved to Later On in this Chrome profile. CRM status is unchanged.";
+      label.title="On your Later On list (synced to your Drive). The CRM status doesn’t change.";
       label.style.cssText="position:absolute;pointer-events:none;display:flex;align-items:center;white-space:nowrap;overflow:hidden;z-index:1;box-sizing:border-box";
     }
     const update=(key,value)=>{ if(label.style[key]!==value) label.style[key]=value; };
@@ -353,10 +453,8 @@
     update("height",select.offsetHeight+"px");
     update("paddingLeft",computed.paddingLeft);
     update("font",computed.font);
-    if(!select.hasAttribute("data-fle-later-display")){
-      update("color",computed.color);
-      select.setAttribute("data-fle-later-display","");
-    }
+    // First time, or the CRM switched between light and dark (or redrew the menu).
+    if(select.getAttribute("data-fle-later-display")!==pageTheme()||select.style.getPropertyPriority("color")!=="important") update("color",hideSelectText(select));
     if(label.parentElement!==host) host.append(label);
     decoratedSelect=select;
     window.addEventListener("resize",schedule);
@@ -430,12 +528,12 @@
       pane.style.cssText="padding:14px;border:1px solid var(--flx-line,#d5dce3);border-radius:8px;margin:10px 0;background:var(--flx-surface,#fff)";
     }
     if(strip.nextElementSibling!==pane) strip.after(pane);
-    const rev=JSON.stringify([today,entries,entries.map(([,item])=>dueStatus(item,today).label)]);
-    if(["date","time","select-one"].includes(document.activeElement?.type)&&pane.contains(document.activeElement)) return;
+    const rev=JSON.stringify([today,pageTheme(),entries,entries.map(([,item])=>dueStatus(item,today).label)]);
+    if(["date","time"].includes(document.activeElement?.type)&&pane.contains(document.activeElement)) return;
     if(pane.dataset.rev===rev) return;
     pane.dataset.rev=rev;
     const heading=make("h3","Later On");
-    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Cairo time. Add a time to get a pop-up reminder then. Saved in this Chrome profile." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
+    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Add a time to get a pop-up reminder then (on your clock or the client’s). Synced to your Drive with your templates." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
     const scroller=make("div"); scroller.style.overflowX="auto";
     const table=make("table");
     const nativeTable=document.querySelector(nativePanels+" table");
@@ -471,15 +569,16 @@
         row.append(td);
       }
       const dateCell=make("td");
-      dateCell.style.whiteSpace="nowrap";
+      dateCell.style.minWidth="230px"; // on a narrower screen the clock choice goes under the date and time
+      const when=make("span"); when.style.whiteSpace="nowrap"; dateCell.append(when);
       const input=make("input");
       input.type="date";
       input.value=validDate(item.reminderDate)?item.reminderDate:"";
       input.setAttribute("aria-label","Reminder date for "+(item.name||"lead "+id));
       input.style.cssText="padding:4px 6px;border:1px solid var(--flx-line,#d9e1ea);border-radius:5px;font:inherit;color:inherit";
-      input.addEventListener("change",()=>saveReminder(id,input.value));
+      watchDate(input,value=>saveReminder(id,value));
       input.addEventListener("blur",schedule);
-      dateCell.append(input);
+      when.append(input);
       const time=make("input");
       time.type="time";time.step=300;time.className="fle-later-time";
       time.value=validTime(item.reminderTime)?item.reminderTime:"";
@@ -487,12 +586,14 @@
       time.title="Cairo time. FLE pops up a reminder then (empty: no pop-up, just the date).";
       time.style.cssText=input.style.cssText+";margin-inline-start:4px";
       time.addEventListener("change",()=>saveReminder(id,{date:input.value,time:time.value}));
+      input.title=time.title=RT&&RT.inClientTime(item)?"On the client’s clock ("+RT.place(item.clientZone)+"). FLE pops up a reminder then.":"On your clock (Cairo). With a time, FLE pops up a reminder then.";
       time.addEventListener("blur",schedule);
-      dateCell.append(time);
+      when.append(time);
       const zone=RT&&RT.validZone(item.clientZone)?item.clientZone:"";
-      if(zone) dateCell.append(clientPicker(zone,()=>input.value,(pick)=>saveReminder(id,pick)));
-      const theirs=zone&&validDate(item.reminderDate)&&validTime(item.reminderTime)?RT.clientText(item.reminderDate,item.reminderTime,zone):"";
-      if(theirs){const t=make("small",theirs+" for the client");t.className="fle-later-theirs";t.style.cssText="display:block;margin-top:3px;color:var(--flx-muted,#6b7a88)";dateCell.append(t);}
+      const mode=()=>zone&&withMode(item).reminderIn==="client"?"client":"me";
+      if(zone) dateCell.append(modeToggle(zone,mode,(value)=>saveReminder(id,{date:input.value,time:time.value,mode:value})));
+      const line=RT?RT.confirmLine(item):"";
+      if(line){const t=make("small",line);t.className="fle-later-theirs";t.style.cssText="display:block;margin-top:3px;color:var(--flx-muted,#6b7a88)";dateCell.append(t);}
       const status=dueStatus(item,today).label;
       if(status) {
         const tag=make("span",status);
@@ -510,23 +611,6 @@
     }
     table.append(head,body);scroller.append(table);
     pane.replaceChildren(heading,note,scroller);
-  }
-  // "Client time…" menu: picking their 10 AM sets the reminder's Cairo date and time.
-  function clientPicker(zone,dateOf,onPick) {
-    const select=make("select");
-    select.className="fle-client-pick";
-    select.title="Set the reminder to the client's local time ("+zone.replace(/_/g," ")+")";
-    select.setAttribute("aria-label","Remind me at the client's time");
-    select.style.cssText="margin-inline-start:4px;padding:4px 6px;border:1px solid var(--flx-line,#d9e1ea);border-radius:5px;font:inherit;color:inherit;background:var(--flx-surface,#fff)";
-    select.append(new Option("Client time…",""));
-    for(const t of RT.CLIENT_PICKS) select.append(new Option("Their "+RT.label(t).replace(":00",""),t));
-    select.addEventListener("change",()=>{
-      const t=select.value; select.value=""; select.blur(); // so the row redraws with the new time
-      if(!t) return;
-      const pick=RT.fromClient(dateOf(),t,zone);
-      onPick({date:pick.date,time:pick.time});
-    });
-    return select;
   }
   function draw() { collectVisibleMetadata(); drawList(); drawDetail(); }
   // 1.5.1: follow-up dates set on lead pages before Later On took them in join Later On once,
@@ -572,14 +656,22 @@
       const next={...(store||{})};
       if(!next[id]&&!value) return false;
       let item=next[id]?{...next[id]}:{name:leadPageName()||"",savedAt:Date.now()};
+      const before=next[id]?{...next[id]}:null;
       if(!next[id]&&snapshot?.id===id&&snapshot.at&&Date.now()-snapshot.at<15*60000) item=mergeInfo(item,snapshot);
+      if(extra.zone&&RT&&RT.validZone(extra.zone)&&!item.clientZone) item.clientZone=extra.zone;
+      const mode=withMode(item,extra.mode);
       if(value) item.reminderDate=value; else {delete item.reminderDate;delete item.reminderTime;}
       if(value&&"time" in extra){ if(extra.time) item.reminderTime=extra.time; else delete item.reminderTime; }
       if(extra.zone&&RT&&RT.validZone(extra.zone)) item.clientZone=extra.zone;
+      if(value&&mode.reminderIn) item.reminderIn=mode.reminderIn; else delete item.reminderIn;
       next[id]=item;
-      return local.set({[KEY]:next}).then(()=>{saved=next;schedule();return true;});
+      return local.set({[KEY]:next}).then(()=>{
+        saved=next;schedule();
+        if(!value&&before&&before.reminderDate) undoBar("Reminder cleared for "+nameOf(before,id),()=>restore(id,before,before.reminderDate,false));
+        return true;
+      });
     });
   }
-  const reminderOf=(id)=>saved[id]?{date:saved[id].reminderDate||"",time:saved[id].reminderTime||"",zone:saved[id].clientZone||""}:null;
-  globalThis.FleLaterOn=Object.freeze({followUpDate,reminderOf,clientPicker:(zone,dateOf,onPick)=>RT&&RT.validZone(zone)?clientPicker(zone,dateOf,onPick):null});
+  const reminderOf=(id)=>saved[id]?{date:saved[id].reminderDate||"",time:saved[id].reminderTime||"",zone:saved[id].clientZone||"",mode:saved[id].reminderIn||"",item:saved[id]}:null;
+  globalThis.FleLaterOn=Object.freeze({followUpDate,reminderOf,withMode,watchDate,modeToggle:(zone,mode,onPick)=>RT&&RT.validZone(zone)?modeToggle(zone,mode,onPick):null});
 })();

@@ -61,28 +61,78 @@
     if (typeof zone !== 'string' || !/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/.test(zone)) return false;
     try { format(zone); return true; } catch (_error) { return false; }
   };
+  // Whose clock a reminder's date and time are on: the client's ("their time", reminderIn 'client',
+  // from 1.5.2, when their time zone is known from the phone number) or Cairo (your clock).
+  const zoneOf = (item) => (item && item.reminderIn === 'client' && validZone(item.clientZone) ? item.clientZone : CAIRO);
+  const inClientTime = (item) => zoneOf(item) !== CAIRO;
+  // "PST", "EST", "GMT+4"… at that moment.
+  function zoneAbbr(zone, at = Date.now()) {
+    try {
+      return (new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(new Date(at)).find((p) => p.type === 'timeZoneName') || {}).value || '';
+    } catch (_error) {
+      return '';
+    }
+  }
+  const place = (zone) => String(zone || '').split('/').pop().replace(/_/g, ' '); // "Los Angeles"
+  function shortDay(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
   // When the reminder is due (ms), or null for a date-only reminder.
   function dueAt(item) {
-    return item && isDay(item.reminderDate) && isTime(item.reminderTime) ? moment(item.reminderDate, item.reminderTime) : null;
+    return item && isDay(item.reminderDate) && isTime(item.reminderTime) ? moment(item.reminderDate, item.reminderTime, zoneOf(item)) : null;
   }
-  // { order, label, late }: 0 overdue (date passed, or today's time passed), 1 due today, 2 later, 3 no date.
+  // When the reminder's day starts on its own clock (ms), or null without a date.
+  const startsAt = (item) => (item && isDay(item.reminderDate) ? moment(item.reminderDate, '00:00', zoneOf(item)) : null);
+  // { order, label, late }: 0 overdue (its day passed, or today's time passed), 1 due today, 2 later, 3 no date.
+  // "Today" is the day on the reminder's own clock: 3 PM tomorrow in Los Angeles isn't due in Cairo's today.
   function status(item, now = Date.now()) {
     const date = item && item.reminderDate;
     if (!isDay(date)) return { order: 3, label: '', late: false };
-    const today = wall(now).date;
+    const zone = zoneOf(item);
+    const today = wall(now, zone).date;
     if (date < today) return { order: 0, label: 'Overdue', late: true };
     if (date > today) return { order: 2, label: '', late: false };
     const at = dueAt(item);
-    if (at !== null && at <= now) return { order: 0, label: `Overdue · ${label(item.reminderTime)}`, late: true };
-    return { order: 1, label: at !== null ? `Due ${label(item.reminderTime)}` : 'Due today', late: false };
+    const when = at !== null ? `${label(item.reminderTime)}${zone !== CAIRO ? ` ${zoneAbbr(zone, at)}` : ''}` : '';
+    if (at !== null && at <= now) return { order: 0, label: `Overdue · ${when}`, late: true };
+    return { order: 1, label: at !== null ? `Due ${when}` : 'Due today', late: false };
   }
-  // Due now: shown on the FLE icon (date passed, today without a time, or today's time reached).
+  // Due now: shown on the FLE icon (day passed, today without a time, or today's time reached).
   function isDueNow(item, now = Date.now()) {
     const s = status(item, now);
     return s.order === 0 || (s.order === 1 && dueAt(item) === null);
   }
-  // Sort key: date, then time (a date-only reminder first on its day).
-  const sortKey = (item) => `${isDay(item && item.reminderDate) ? item.reminderDate : '9999-99-99'} ${isTime(item && item.reminderTime) ? item.reminderTime : ''}`;
+  // Sort key: when it's due (a date-only reminder at the start of its day); no date last.
+  const sortKey = (item) => String(dueAt(item) ?? startsAt(item) ?? 9999999999999).padStart(14, '0');
+  // Your clock (Cairo) when it goes off: "1:00 AM" (with the day if it's another day than the reminder's).
+  function myTime(item) {
+    const at = dueAt(item);
+    if (at === null) return '';
+    const w = wall(at);
+    return `${label(w.time)}${inClientTime(item) && w.date !== item.reminderDate ? ` ${shortDay(w.date)}` : ''}`;
+  }
+  // The other clock, for a line under the reminder: their time when it's on yours, yours when it's on theirs.
+  function otherClock(item) {
+    const at = dueAt(item);
+    if (at === null) return '';
+    if (inClientTime(item)) return `${myTime(item)} your time`;
+    if (!validZone(item.clientZone)) return '';
+    const w = wall(at, item.clientZone);
+    return `${label(w.time)} ${zoneAbbr(item.clientZone, at)}${w.date !== item.reminderDate ? ` ${shortDay(w.date)}` : ''} for the client`;
+  }
+  // The line under a reminder that says what you picked, on both clocks:
+  // their time → "✓ 3:00 PM PST on Dec 22 for the client · 1:00 AM Dec 23 your time"; yours → "= 5:00 AM PST for the client".
+  function confirmLine(item) {
+    if (!item || !isDay(item.reminderDate)) return '';
+    if (inClientTime(item)) {
+      const at = dueAt(item);
+      if (at === null) return `✓ ${shortDay(item.reminderDate)} for the client (${place(item.clientZone)})`;
+      return `✓ ${label(item.reminderTime)} ${zoneAbbr(item.clientZone, at)} on ${shortDay(item.reminderDate)} for the client · ${myTime(item)} your time`;
+    }
+    const other = otherClock(item);
+    return other ? `= ${other}` : '';
+  }
   // "Their 10 AM" on `date` (the reminder's date, or today) → { date, time } in Cairo.
   function fromClient(date, clientTime, zone) {
     const day = isDay(date) ? date : wall(Date.now(), zone).date;
@@ -97,7 +147,7 @@
       return '';
     }
   }
-  const api = Object.freeze({ CAIRO, CLIENT_PICKS, isDay, isTime, wall, moment, nextDay, label, validZone, dueAt, status, isDueNow, sortKey, fromClient, clientText });
+  const api = Object.freeze({ CAIRO, CLIENT_PICKS, isDay, isTime, wall, moment, nextDay, label, validZone, zoneOf, inClientTime, zoneAbbr, place, shortDay, dueAt, startsAt, status, isDueNow, sortKey, myTime, otherClock, confirmLine, fromClient, clientText });
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   root.FlyRemindTime = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

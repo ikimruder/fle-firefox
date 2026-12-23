@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FLE",
-  "version": "1.5.2",
+  "version": "1.6",
   "description": "Speeds up FlyLuxury CRM work: one-click flight searches, Sabre *I/VI*/OB/IB copying, Gmail and RingCentral contact, and quick lead tools.",
   "permissions": [
     "scripting",
@@ -30,7 +30,8 @@
     "https://www.flightconnections.com/*",
     "https://flightconnections.com/*",
     "https://script.google.com/*",
-    "https://script.googleusercontent.com/*"
+    "https://script.googleusercontent.com/*",
+    "https://srw.sabre.com/*"
   ],
   "background": {
     "scripts": [

@@ -5,6 +5,7 @@
 (() => {
   'use strict';
   if (window.__fleFcFill) return;
+  (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('fc-fill'); // fle-selfcheck.js
   window.__fleFcFill = true;
 
   // Read now (document_start): the site soon rewrites the address to /flights-from-….

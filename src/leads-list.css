@@ -53,4 +53,5 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
 .flx-call-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b0b5ba; vertical-align: middle; cursor: default; }
 .flx-call-dot[data-good="true"] { background: #1e8e3e; box-shadow: 0 0 0 2px rgba(30, 142, 62, .18); }
 /* PQ sent 3+ days ago, no follow-up date */
-.flx-stale { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#a15c00) !important; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: default; vertical-align: middle; }
+.flx-stale { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#a15c00) !important; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; vertical-align: middle; }
+.flx-stale:hover, .flx-stale:focus-visible { filter: brightness(.95); text-decoration: line-through; outline: none; }

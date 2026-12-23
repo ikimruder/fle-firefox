@@ -9,6 +9,7 @@
   const T = globalThis.FlTextTemplatesCore;
   const E = globalThis.FlEmailTemplatesCore;
   if (!T || !E) return;
+  (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('emails'); // fle-selfcheck.js
 
   const MODAL_ID = 'kt_modal_preview_email_templates';
   const EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -97,13 +98,11 @@
   async function leadValues() {
     const preview = globalThis.FlTextTemplates && globalThis.FlTextTemplates.leadPreview ? globalThis.FlTextTemplates.leadPreview() : null;
     const values = Object.assign({}, preview && preview.values);
-    let myName = '';
     try {
-      myName = (await chrome.storage.sync.get(T.STORAGE.myName))[T.STORAGE.myName] || '';
+      Object.assign(values, await T.loadMine());
     } catch (_error) {
-      myName = '';
+      Object.assign(values, T.mineFrom(null, null));
     }
-    values['my name'] = String(myName).trim();
     return values;
   }
 
@@ -274,9 +273,10 @@
 
   function notesFor(filled) {
     const notes = [];
-    const notOnLead = filled.missing.filter((key) => key !== 'my name');
+    const notOnLead = filled.missing.filter((key) => !T.isMine(key));
     if (notOnLead.length) notes.push(`Not on this lead: ${notOnLead.map((key) => LABELS[key] || key).join(', ')}`);
-    if (filled.missing.includes('my name')) notes.push('Set your name under Manage templates');
+    const mine = T.mineMissing(filled.missing);
+    if (mine) notes.push(`Set your ${mine} under Manage templates`);
     if (filled.unknown.length) notes.push(`Unknown blank: ${filled.unknown.join(', ')}`);
     return notes.join(' · ');
   }

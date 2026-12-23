@@ -64,7 +64,7 @@
   th { text-align: left; font-size: 12px; font-weight: 600; color: var(--faint); padding: 6px 8px; border-bottom: 1px solid var(--line); }
   td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
   tr.off td:not(:first-child):not(:last-child) { opacity: .55; }
-  col.c-in { width: 38px; } col.c-lead { width: 22%; } col.c-to { width: 22%; } col.c-flags { width: 20%; } col.c-act { width: 92px; }
+  col.c-in { width: 38px; } col.c-lead { width: 22%; } col.c-to { width: 22%; } col.c-flags { width: 20%; } col.c-act { width: 124px; }
   .lname { font-weight: 600; }
   .lnum { font-size: 12px; color: var(--faint); }
   .lnum a { color: var(--faint); }
@@ -88,6 +88,18 @@
   .edited { color: var(--accent); font-size: 12px; font-weight: 600; }
   .empty { text-align: center; color: var(--muted); padding: 22px 10px; }
 
+  /* Do not email */
+  #noEmail summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+  #noEmail summary .muted { font-weight: 400; }
+  #noEmail form { display: flex; gap: 8px; margin: 12px 0 4px; }
+  #noEmail form input { flex: 1; max-width: 380px; }
+  #noEmailList { margin-top: 8px; max-height: 300px; overflow: auto; }
+  .nitem { display: flex; align-items: center; gap: 12px; padding: 7px 2px; border-top: 1px solid var(--line); }
+  .nitem .mail { font-weight: 600; overflow-wrap: anywhere; }
+  .nitem .faint { flex: 1; }
+  .icon.stop { color: var(--danger); }
+  #flx-undo { bottom: 84px !important; } /* above the send bar */
+
   /* send bar */
   .sendbar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(0, 0, 0, .06); }
   .sendbar .in { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -107,6 +119,14 @@
   .modes { display: flex; gap: 2px; margin-left: 14px; padding: 3px; border-radius: 10px; background: #eef4f1; }
   .modes a, .modes span { border-radius: 8px; padding: 5px 16px; font-weight: 600; text-decoration: none; color: #5f6368; }
   .modes span { background: #fff; color: #003223; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  :root[data-theme="dark"] .modes { background: var(--chip); }
+  :root[data-theme="dark"] .modes a { color: var(--muted); }
+  :root[data-theme="dark"] .modes span { background: var(--card); color: var(--title); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .modes { background: var(--chip); }
+    :root:not([data-theme="light"]) .modes a { color: var(--muted); }
+    :root:not([data-theme="light"]) .modes span { background: var(--card); color: var(--title); }
+  }
 </style>
 </head>
 <body>
@@ -171,6 +191,17 @@
         <tbody id="rows"></tbody>
       </table>
     </section>
+
+    <details class="card" id="noEmail">
+      <summary><span id="noEmailTitle">Do not email</span> <span class="muted">· people your blasts never go to</span></summary>
+      <div class="muted" style="margin-top:8px">Someone replied “unsubscribe”? Add them here, or press ⊘ next to their lead above.</div>
+      <form id="noEmailForm">
+        <input type="text" id="noEmailInput" placeholder="name@example.com" aria-label="Email address to add" autocomplete="off">
+        <button type="submit" class="small">Add</button>
+      </form>
+      <div class="faint" id="noEmailNote" role="status"></div>
+      <div id="noEmailList"></div>
+    </details>
   </div>
 
   <section class="card" id="job" hidden aria-live="polite">
@@ -200,6 +231,7 @@
 <script src="email-templates-core.js"></script>
 <script src="airports-data.js"></script>
 <script src="blast-core.js"></script>
+<script src="fle-undo.js"></script>
 <script src="blast.js"></script>
 </body>
 </html>

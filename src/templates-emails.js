@@ -11,7 +11,6 @@
   const LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label]));
 
   const list = document.getElementById('emailList');
-  const myNameInput = document.getElementById('myName');
   const statusBox = document.getElementById('status');
   let templates = []; // [{ id, name, subject, body, open }]
   let previewLead = null;
@@ -269,11 +268,14 @@
   }
 
   // ---------- saving ----------
+  let writing = 0; // saves on their way
   function store(values) {
+    writing += 1;
     return chrome.storage.local
       .set(values)
       .then(() => showStatus('Saved'))
-      .catch((error) => showStatus(`Couldn’t save: ${error && error.message ? error.message : error}`, true));
+      .catch((error) => showStatus(`Couldn’t save: ${error && error.message ? error.message : error}`, true))
+      .finally(() => { writing -= 1; });
   }
 
   const saveOrder = () => store({ [S.order]: templates.map((t) => t.id) });
@@ -309,13 +311,7 @@
   }
 
   // ---------- preview values (same as Texts) ----------
-  function previewValues() {
-    const name = myNameInput.value.trim();
-    if (previewLead) return Object.assign({}, previewLead.values, { 'my name': name });
-    const values = T.examples();
-    values['my name'] = name || values['my name'];
-    return values;
-  }
+  const previewValues = () => sampleValues(previewLead); // templates.js
 
   function previewLabel() {
     if (previewLead) return `Preview (${previewLead.label || 'this lead'})`;
@@ -418,9 +414,10 @@
       previewBody.innerHTML = E.sanitize(filled.html);
       const notes = [];
       if (filled.unknown.length) notes.push(`FLE doesn’t know ${filled.unknown.join(', ')}. Use the buttons below the message to add blanks.`);
-      const notOnLead = previewLead ? filled.missing.filter((key) => key !== 'my name') : [];
+      const notOnLead = previewLead ? filled.missing.filter((key) => !T.isMine(key)) : [];
       if (notOnLead.length) notes.push(`Not on this lead: ${notOnLead.map((key) => LABELS[key] || key).join(', ')}.`);
-      if (filled.missing.includes('my name') && previewLead) notes.push('Add your name above.');
+      const mine = previewLead ? T.mineMissing(filled.missing) : '';
+      if (mine) notes.push(`Add your ${mine} above.`);
       warn.hidden = !notes.length;
       warn.textContent = notes.join(' ');
     };
@@ -759,7 +756,7 @@
 
     // ---- blanks ----
     const chips = element('div', { className: 'chips' }, [element('span', { textContent: 'Insert:' })]);
-    for (const blank of T.BLANKS) {
+    for (const blank of T.BUTTONS) {
       const chip = element('button', { type: 'button', className: 'chip', textContent: blank.label, title: `Adds ${blank.label}, e.g. “${blank.example}”` });
       chip.addEventListener('mousedown', (event) => event.preventDefault()); // keep the cursor where it is
       chip.addEventListener('click', () => {
@@ -858,6 +855,7 @@
       list.append(element('div', { className: 'card empty', textContent: 'No email templates. Press “New email template” to write one.' }));
     }
     templates.forEach((t, index) => list.append(renderCard(t, index)));
+    if (globalThis.FlyTplReorder) globalThis.FlyTplReorder.attach(list, reorder);
     document.getElementById('addEmail').disabled = templates.length >= E.MAX_TEMPLATES;
     if (focusId) {
       const card = list.querySelector(`[data-id="${focusId}"]`);
@@ -887,15 +885,34 @@
     return t;
   }
 
+  // Deleted at once, with "Undo" for 10 seconds (fle-undo.js) to put it back where it was.
   async function removeTemplate(t) {
-    const label = t.name.trim() ? `“${t.name.trim()}”` : 'this email template';
-    if (E.hasContent(t) && !window.confirm(`Delete ${label}?`)) return;
+    const label = t.name.trim() ? `“${t.name.trim()}”` : 'Email template';
+    const at = templates.indexOf(t);
     clearTimeout(pending.get(t.id));
     pending.delete(t.id);
     templates = templates.filter((x) => x !== t);
     await chrome.storage.local.remove(S.itemPrefix + t.id).catch(() => null);
     await saveOrder();
     render();
+    if (globalThis.FlyUndo) globalThis.FlyUndo.show(`${label} deleted`, () => restoreTemplate(t, at));
+  }
+
+  async function restoreTemplate(t, at) {
+    if (templates.some((x) => x.id === t.id) || templates.length >= E.MAX_TEMPLATES) return;
+    templates.splice(Math.max(0, Math.min(at, templates.length)), 0, t);
+    await store({ [S.itemPrefix + t.id]: itemOf(t) });
+    await saveOrder();
+    render();
+  }
+
+  // Dragged by the grip (tpl-reorder.js): the new order, saved; the moved one keeps the keyboard focus.
+  async function reorder(ids, focusId) {
+    const byId = new Map(templates.map((t) => [t.id, t]));
+    templates = [...ids.map((id) => byId.get(id)).filter(Boolean), ...templates.filter((t) => !ids.includes(t.id))];
+    await saveOrder();
+    render();
+    if (focusId) list.querySelector(`[data-id="${focusId}"] > .flx-grip`)?.focus();
   }
 
   async function move(index, step) {
@@ -933,12 +950,26 @@
     // A backup file ("Back up now") holds both kinds: this tab takes the emails.
     const incoming = data && data.fle === 'email-templates' && Array.isArray(data.templates) ? data.templates
       : data && data.fle === 'backup' && Array.isArray(data.emails) ? data.emails : null;
+    // A text templates file: it goes to the Texts tab (templates.js).
+    if (!incoming && data && data.fle === 'text-templates' && Array.isArray(data.templates) && typeof globalThis.importItems === 'function') {
+      showTab('texts', true);
+      await globalThis.importItems(data.templates);
+      return;
+    }
     if (!incoming) {
-      showStatus(data && data.fle === 'text-templates' ? 'That’s a text templates file. Import it on the Texts tab.' : 'That file isn’t an FLE email templates file.', true);
+      showStatus('That file isn’t an FLE email templates file.', true);
       return;
     }
     await importItems(incoming);
   }
+  // An email templates file picked on the Texts tab (templates.js): over to this tab, and in.
+  globalThis.FlEmailsTab = Object.freeze({
+    refresh: refreshAll, // your name, phone or email changed (templates.js)
+    importHere(items) {
+      showTab('emails', true);
+      return importItems(items);
+    },
+  });
 
   // Adds templates at the top, in the given order. Ones you already have (same name, subject and
   // message) are skipped.
@@ -999,6 +1030,18 @@
     return changed;
   }
   watchMoveOn(list, minimizeEmails); // templates.js
+  watchElsewhere({
+    area: 'local',
+    prefix: S.itemPrefix,
+    order: S.order,
+    items: () => templates,
+    busy: () => writing > 0 || pending.size > 0,
+    read: (id, saved) => Object.assign(id ? { id } : {}, { name: String(saved.name || ''), subject: String(saved.subject || ''), body: String(saved.body || '') }),
+    show(items, changedIds) {
+      templates = items;
+      redrawCards(list, templates, changedIds, renderCard, () => render(), reorder);
+    },
+  }); // templates.js
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'session') return;
@@ -1009,7 +1052,6 @@
     }
     if (changes[TAB_REQUEST]) takeTabRequest(changes[TAB_REQUEST].newValue);
   });
-  myNameInput.addEventListener('input', refreshAll);
 
   // ---------- signature for blasts ----------
   const signatureBox = document.getElementById('signature');

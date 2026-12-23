@@ -198,6 +198,47 @@ function crown() {
   svg.append(title, top, base);
   return svg;
 }
+// "Get it ›" / "Sign in ›" after a line of text.
+function lineButton(text, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'link do';
+  b.textContent = text;
+  b.addEventListener('click', () => onClick(b));
+  return b;
+}
+// "Get it": the new FLE downloads right here, with no page opening and no address shown (as in fle-gate.js).
+// Firefox installs a .xpi from its link by itself; a link that isn't a file opens as usual.
+const getIt = (url, latest) => lineButton('Get it ›', async (b) => {
+  const openLink = () => {
+    chrome.tabs.create({ url });
+    window.close();
+  };
+  if (/\.xpi(?:$|[?#])/i.test(url)) return openLink();
+  b.disabled = true;
+  b.textContent = 'Downloading…';
+  try {
+    const response = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (!response.ok || /text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('not a file');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await response.blob());
+    link.download = `FLE${latest ? ` ${latest}` : ''}.zip`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    const how = document.createElement('small');
+    how.append('Downloaded. Unzip it, replace your FLE folder with it, then press ⟳ on FLE in ', lineButton('Extensions ›', () => {
+      chrome.tabs.create({ url: 'chrome://extensions' });
+      window.close();
+    }));
+    b.replaceWith(how);
+  } catch (_error) {
+    openLink();
+  }
+  return undefined;
+});
+const signInProblem = (reply) => (reply && reply.reason === 'not-fly-luxury' ? `${reply.email || 'That account'} isn’t a Fly Luxury account.` : reply && reply.reason === 'cancelled' ? '' : 'Couldn’t sign in. Try again.');
 function drawAccount(state, sync, note) {
   account.hidden = false;
   account.className = state.lock ? 'off' : '';
@@ -214,12 +255,11 @@ function drawAccount(state, sync, note) {
         chrome.runtime.sendMessage({ type: 'flx-signin' }, (reply) => {
           void chrome.runtime.lastError;
           if (reply && reply.ok) return load();
-          const why = reply && reply.reason === 'not-fly-luxury' ? `${reply.email || 'That account'} isn’t a Fly Luxury account.` : reply && reply.reason === 'cancelled' ? '' : 'Couldn’t sign in. Try again.';
-          load(why);
+          load(signInProblem(reply));
         });
       });
       account.append(go);
-    }
+    } else if (state.lock.url) account.append(' ', getIt(state.lock.url, ''));
     if (note) {
       const small = document.createElement('small');
       small.textContent = note;
@@ -248,16 +288,34 @@ function drawAccount(state, sync, note) {
   const line = document.createElement('div');
   line.className = 'sync';
   if (!sync) line.textContent = 'Templates: syncing…';
-  else if (sync.state === 'ok') line.textContent = `Templates synced to your Drive · ${ago(sync.at)}`;
+  else if (sync.state === 'ok') line.textContent = `Templates and Later On synced to your Drive · ${ago(sync.at)}`;
   else {
     line.classList.add('warn');
     line.textContent = sync.text || 'Templates aren’t synced right now.';
+    // Google wants you to sign in again (e.g. you signed out of Google): one click, right here.
+    if (sync.state === 'signin') {
+      line.append(' ', lineButton('Sign in ›', (b) => {
+        b.disabled = true;
+        b.textContent = 'Signing in…';
+        chrome.runtime.sendMessage({ type: 'flx-signin' }, (reply) => {
+          void chrome.runtime.lastError;
+          if (!reply || !reply.ok) return load(signInProblem(reply));
+          chrome.runtime.sendMessage({ type: 'flx-sync-now' }, () => { void chrome.runtime.lastError; load(); });
+        });
+      }));
+    }
   }
   account.append(row, line);
+  if (note) {
+    const small = document.createElement('small');
+    small.textContent = note;
+    account.append(small);
+  }
   if (state.update) {
     const up = document.createElement('div');
     up.className = 'sync warn';
-    up.textContent = state.update.text || `FLE ${state.update.latest} is out. Ask Evan for it.`;
+    up.textContent = state.update.text || `FLE ${state.update.latest} is out.${state.update.url ? '' : ' Ask Evan for it.'}`;
+    if (state.update.url) up.append(' ', getIt(state.update.url, state.update.latest));
     account.append(up);
   }
 }
@@ -306,20 +364,32 @@ function todayItems(stored, today) {
   };
   // Follow-ups: Later On reminders and the lead page's follow-up dates (the same thing since 1.5.1;
   // a lead in both shows once).
-  const dates = new Map();
-  const times = new Map();
+  // Later On reminders go by their own clock (yours, or the client's: 3 PM tomorrow in Los Angeles isn't
+  // in your Today yet); the time shown is yours, with theirs next to it.
+  const follow = [];
   for (const [id, item] of Object.entries(later)) {
     if (!item || !isDay(item.reminderDate)) continue;
-    dates.set(id, item.reminderDate);
-    if (item.reminderTime) times.set(id, item.reminderTime);
+    if (RT) {
+      const s = RT.status(item);
+      if (s.order > 1) continue;
+      const at = RT.dueAt(item);
+      const mine = at !== null ? RT.myTime(item) : '';
+      const theirs = at !== null && RT.inClientTime(item) ? ` · ${RT.label(item.reminderTime)} ${RT.zoneAbbr(item.clientZone, at)}` : '';
+      // today on its own clock: the time (red once it's passed); an earlier day: "Overdue · Dec 20"
+      const onItsDay = item.reminderDate === RT.wall(Date.now(), RT.zoneOf(item)).date;
+      const when = onItsDay ? (mine ? `${mine}${theirs}` : 'Today') : `Overdue · ${shortDay(item.reminderDate)}${mine ? ` ${mine}` : ''}`;
+      follow.push({ id, name: nameOf(id), when, late: s.late, key: RT.sortKey(item) });
+    } else if (item.reminderDate <= today) {
+      follow.push(Object.assign({ id, name: nameOf(id), key: item.reminderDate }, due(item.reminderDate, item.reminderTime)));
+    }
   }
   for (const [key, date] of Object.entries(stored)) {
     const id = key.startsWith('fleSentFollowOn:') ? key.slice('fleSentFollowOn:'.length) : null;
-    if (id && isDay(date) && !dates.has(id)) dates.set(id, date);
+    if (!id || !isDay(date) || date > today || (later[id] && isDay(later[id].reminderDate))) continue;
+    follow.push(Object.assign({ id, name: nameOf(id), key: RT ? RT.sortKey({ reminderDate: date }) : date }, due(date)));
   }
-  const follow = [...dates].filter(([, date]) => date <= today).map(([id, date]) => Object.assign({ id, name: nameOf(id) }, due(date, times.get(id))));
-  // oldest first; on a day, untimed first, then by time; then A–Z
-  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.time < b.time ? -1 : a.time > b.time ? 1 : a.name.localeCompare(b.name));
+  // soonest due first (overdue on top); then A–Z
+  const byDate = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.name.localeCompare(b.name));
   const hot = stored.flxTodayNoPq && stored.flxTodayNoPq.day === today && Array.isArray(stored.flxTodayNoPq.items) ? stored.flxTodayNoPq.items : [];
   const noPq = hot
     .filter((item) => item && /^\d{4,12}$/.test(String(item.id)))

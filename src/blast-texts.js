@@ -20,7 +20,7 @@
     loading: false,
     templates: [],
     templateId: '',
-    myName: '',
+    mine: T.mineFrom(null, null), // your name, phone and email
     log: {},
     include: new Map(),
     run: null, // { queue: [row], index, sent, skipped }
@@ -71,11 +71,12 @@
     const t = template();
     const warn = [];
     if (t) {
-      const filled = T.fill(t.body, B.valuesFromLead(lead, state.myName, AIRPORTS));
+      const filled = T.fill(t.body, B.valuesFromLead(lead, state.mine, AIRPORTS));
       row.text = filled.text.trim();
-      const missing = filled.missing.filter((key) => key !== 'my name');
+      const missing = filled.missing.filter((key) => !T.isMine(key));
       if (missing.length) warn.push(`No ${missing.map((key) => (LABELS[key] || key).toLowerCase()).join(', ')}`);
-      if (filled.missing.includes('my name')) warn.push('Your name isn’t set (Templates page)');
+      const mine = T.mineMissing(filled.missing);
+      if (mine) warn.push(`Your ${mine} ${/ and /.test(mine) ? 'aren’t' : 'isn’t'} set (Templates page)`);
     }
     if (!row.phone) row.flags.push({ text: 'No phone number', kind: 'block' });
     row.canSend = Boolean(row.phone && row.text);
@@ -232,10 +233,10 @@
   }
 
   async function load() {
-    const [local, sync] = await Promise.all([chrome.storage.local.get([B.STORAGE.list, LOG_KEY]), chrome.storage.sync.get(null)]);
+    const [local, sync] = await Promise.all([chrome.storage.local.get([B.STORAGE.list, LOG_KEY, T.ACCOUNT]), chrome.storage.sync.get(null)]);
     state.list = Array.isArray(local[B.STORAGE.list]) ? local[B.STORAGE.list] : [];
     state.log = local[LOG_KEY] || {};
-    state.myName = String(sync[T.STORAGE.myName] || '').trim();
+    state.mine = T.mineFrom(sync, local[T.ACCOUNT]);
     const order = Array.isArray(sync[T.STORAGE.order]) ? sync[T.STORAGE.order] : [];
     state.templates = order
       .map((id) => Object.assign({ id, name: '', body: '' }, sync[T.STORAGE.itemPrefix + id] || {}))

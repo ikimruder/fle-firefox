@@ -17,8 +17,11 @@ html[data-theme="dark"] {
   --flx-line: #3a3a55;
 }
 
-/* Date boxes: the dark calendar and a dark field like the CRM's own. */
+/* Date and time boxes: the dark calendar and a dark field like the CRM's own. (The time boxes were left
+   out before 1.6: white text on a white box.) */
 html[data-theme="dark"] #fle-later-pane input[type="date"],
+html[data-theme="dark"] #fle-later-pane input[type="time"],
+html[data-theme="dark"] #fle-lead-time-input,
 html[data-theme="dark"] #fle-lead-date-input {
   color-scheme: dark;
   background: #2b2b40 !important;
@@ -52,4 +55,15 @@ html[data-theme="dark"] #fle-later-tab {
 html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark,
 html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark:hover {
   color: #8d0a1b !important;
+}
+
+/* Leads list: "Reached", 2+ passengers, and links in Comments, light enough to read on dark. */
+html[data-theme="dark"] [data-flx-reached] {
+  color: #7fd6b0 !important;
+}
+html[data-theme="dark"] .flx-req-many {
+  color: #ff8a80 !important;
+}
+html[data-theme="dark"] *::highlight(flx-comment-links) {
+  color: #8ab4f8;
 }

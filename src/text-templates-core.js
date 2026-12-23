@@ -11,24 +11,30 @@
   // Saved per person in chrome.storage.sync (follows their Chrome profile).
   const STORAGE = Object.freeze({
     myName: 'flxMyName',
+    myPhone: 'flxMyPhone',
+    myEmail: 'flxMyEmail', // not set: the account you're signed in to FLE with
     order: 'flxTplOrder', // [id, id, …]
     itemPrefix: 'flxTpl_', // flxTpl_<id> = { name, body }
   });
 
   // The blanks, in the order the buttons show them. Written in a template as {first name} etc.
+  // noButton: still filled in where a template has it, but no longer offered (Lead ID, 1.6).
   const BLANKS = Object.freeze([
     // Examples = the example lead the Text templates page uses when it wasn't opened from a lead.
     { key: 'first name', label: 'First name', example: 'Joe' },
     { key: 'full name', label: 'Full name', example: 'Joe Doe' },
     { key: 'my name', label: 'My name', example: '[your name]' },
+    { key: 'my phone', label: 'My phone', example: '[your phone]' },
+    { key: 'my email', label: 'My email', example: '[your email]' },
     { key: 'route', label: 'Route', example: 'New York ⇆ Paris' },
     { key: 'from', label: 'From city', example: 'New York' },
     { key: 'to', label: 'To city', example: 'Paris' },
     { key: 'dates', label: 'Dates', example: 'Jun 10 – Jun 20' },
     { key: 'passengers', label: 'Passengers', example: '2 adults' },
     { key: 'cabin', label: 'Cabin', example: 'business class' },
-    { key: 'lead id', label: 'Lead ID', example: '1234567' },
+    { key: 'lead id', label: 'Lead ID', example: '1234567', noButton: true },
   ]);
+  const BUTTONS = Object.freeze(BLANKS.filter((blank) => !blank.noButton));
   const BLANK_PATTERN = /\{\s*([A-Za-z][A-Za-z ]*?)\s*\}/g;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const CABINS = Object.freeze({ 1: 'economy', 2: 'premium economy', 3: 'business class', 4: 'first class' });
@@ -41,6 +47,33 @@
     if (!text || (text !== text.toUpperCase() && text !== text.toLowerCase())) return text;
     return text.toLowerCase().replace(/(^|[\s'-])([a-zà-ɏ])/g, (_m, lead, letter) => lead + letter.toUpperCase());
   }
+
+  // ---- You: your name, phone and email (Templates page), the same on every lead ----
+  const MINE = Object.freeze([
+    { key: 'my name', store: STORAGE.myName, word: 'name' },
+    { key: 'my phone', store: STORAGE.myPhone, word: 'phone number' },
+    { key: 'my email', store: STORAGE.myEmail, word: 'email' },
+  ]);
+  const MINE_STORES = Object.freeze(MINE.map((item) => item.store));
+  const ACCOUNT = 'flxFleAccount'; // chrome.storage.local: { email, name, at } (fle-guard.js)
+  const isMine = (key) => MINE.some((item) => item.key === key);
+
+  // From what's saved: { 'my name', 'my phone', 'my email' }.
+  function mineFrom(sync, account) {
+    const values = {};
+    for (const item of MINE) values[item.key] = clean(sync && sync[item.store]);
+    if (!values['my email']) values['my email'] = clean(account && account.email);
+    return values;
+  }
+  async function loadMine() {
+    const [sync, local] = await Promise.all([
+      chrome.storage.sync.get([...MINE_STORES]).catch(() => ({})),
+      chrome.storage.local.get(ACCOUNT).catch(() => ({})),
+    ]);
+    return mineFrom(sync, local && local[ACCOUNT]);
+  }
+  // Which of yours a filled template is missing: "name", "name and phone number"… ('' if none).
+  const mineMissing = (missing) => joinList(MINE.filter((item) => (missing || []).includes(item.key)).map((item) => item.word));
 
   function cityName(code, airports) {
     const entry = airports && Object.prototype.hasOwnProperty.call(airports, code) ? airports[code] : null;
@@ -100,8 +133,8 @@
   }
 
   // Everything a template can use, from what's known about the lead.
-  // lead: { name, leadId, request (FlyLeadCore.parseRequestDetails value) }, myName, airports
-  function valuesFor(lead, myName, airports) {
+  // lead: { name, leadId, request (FlyLeadCore.parseRequestDetails value) }, mine (see mineFrom), airports
+  function valuesFor(lead, mine, airports) {
     const full = properName(lead && lead.name);
     const request = lead && lead.request;
     const route = routeText(request, airports);
@@ -109,7 +142,9 @@
     return {
       'first name': full.split(' ')[0] || '',
       'full name': full,
-      'my name': clean(myName),
+      'my name': clean(mine && mine['my name']),
+      'my phone': clean(mine && mine['my phone']),
+      'my email': clean(mine && mine['my email']),
       route: route.route,
       from: route.from,
       to: route.to,
@@ -178,5 +213,5 @@
     return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   }
 
-  return Object.freeze({ STORAGE, BLANKS, properName, routeText, passengersText, shortDate, valuesFor, examples, fill, smsInfo, newId });
+  return Object.freeze({ STORAGE, BLANKS, BUTTONS, MINE, MINE_STORES, ACCOUNT, isMine, mineFrom, loadMine, mineMissing, properName, routeText, passengersText, shortDate, valuesFor, examples, fill, smsInfo, newId });
 });

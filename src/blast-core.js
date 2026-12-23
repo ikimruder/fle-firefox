@@ -16,6 +16,7 @@
     daily: 'flxBlastDaily', // { date: 'YYYY-MM-DD', count }
     signature: 'flxEmailSignature', // HTML pasted on the Templates page, added to blasts
     account: 'flxGmailAccount', // { email } connected for sending
+    noEmail: 'flxNoEmail', // { <email>: { name, lead, at } } never blasted (synced to your Drive, template-sync.js)
   });
   const MAX_LIST = 300;
   const DAILY_CAP = 300; // emails a day from FLE (Gmail's own limit is far higher)
@@ -60,6 +61,32 @@
     await area().set({ [STORAGE.list]: [] });
   }
 
+  // ---- "Do not email": people who asked not to get your emails. Blasts never go to them. ----
+  const keyOfEmail = (email) => clean(email).toLowerCase();
+  async function getNoEmail() {
+    const stored = await area().get(STORAGE.noEmail);
+    const map = stored[STORAGE.noEmail];
+    return map && typeof map === 'object' ? map : {};
+  }
+  async function addNoEmail(emails, about) {
+    const map = Object.assign({}, await getNoEmail());
+    const added = [];
+    for (const key of new Set(emails.map(keyOfEmail))) {
+      if (!EMAIL.test(key) || map[key]) continue;
+      map[key] = { name: clean(about && about.name).slice(0, 80), lead: clean(about && about.lead).slice(0, 12), at: Date.now() };
+      added.push(key);
+    }
+    if (added.length) await area().set({ [STORAGE.noEmail]: map });
+    return added;
+  }
+  async function removeNoEmail(emails) {
+    const map = Object.assign({}, await getNoEmail());
+    for (const email of emails) delete map[keyOfEmail(email)];
+    await area().set({ [STORAGE.noEmail]: map });
+  }
+  // The first of these addresses that's on the list, or ''.
+  const noEmailHit = (map, addresses) => (addresses || []).map(keyOfEmail).find((key) => map && Object.prototype.hasOwnProperty.call(map, key)) || '';
+
   // 'YYYY-MM-DD' on this computer
   function today() {
     const now = new Date();
@@ -67,13 +94,13 @@
   }
 
   // Everything a template can use, from the lead's CRM details (see background.js crmLeadDetails).
-  function valuesFromLead(lead, myName, airports) {
+  function valuesFromLead(lead, mine, airports) {
     const passengers = lead.passengers || {};
     const request = {
       legs: (lead.legs || []).map((leg) => ({ origin: leg.from, dest: leg.to, date: leg.date })),
       passengers: { adults: passengers.adults || 0, children: passengers.children || 0, infantsOnLap: passengers.infants || 0 },
     };
-    const values = T.valuesFor({ name: lead.name, leadId: lead.number, request }, myName, airports);
+    const values = T.valuesFor({ name: lead.name, leadId: lead.number, request }, mine, airports);
     values.cabin = CABINS[lead.cabinClass] || '';
     return values;
   }
@@ -96,6 +123,10 @@
     addToList,
     removeFromList,
     clearList,
+    getNoEmail,
+    addNoEmail,
+    removeNoEmail,
+    noEmailHit,
     today,
     valuesFromLead,
     addressesOf,

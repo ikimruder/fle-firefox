@@ -7,6 +7,7 @@
   if (globalThis.FlTextTemplates) return;
   const T = globalThis.FlTextTemplatesCore;
   if (!T) return;
+  (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('templates'); // fle-selfcheck.js
   const S = T.STORAGE;
   const PICKER_ID = 'flx-template-picker';
   const BLANK_LABELS = Object.fromEntries(T.BLANKS.map((blank) => [blank.key, blank.label.toLowerCase()]));
@@ -23,7 +24,7 @@
           const items = order
             .map((id) => Object.assign({ id }, stored[S.itemPrefix + id] || {}))
             .filter((item) => String(item.body || '').trim());
-          resolve({ myName: stored[S.myName] || '', items });
+          chrome.storage.local.get(T.ACCOUNT, (local) => resolve({ mine: T.mineFrom(stored, local && local[T.ACCOUNT]), items }));
         });
       } catch (_error) {
         resolve(null); // FLE was updated since this page loaded
@@ -104,12 +105,12 @@
     toast(copied ? 'Opening RingCentral with your message. It’s copied too, in case the box is empty.' : 'Opening RingCentral with your message.');
   }
 
-  // This lead's details, for the previews on the Text templates page (everything but your name).
+  // This lead's details, for the previews on the Text templates page (everything but your own name, phone and email).
   function leadPreview() {
     if (!/^\/leads\/\d+\/?$/.test(location.pathname)) return null;
     const row = document.querySelector('[data-flx-phone-actions]');
-    const values = T.valuesFor(leadDetails(row ? row.getAttribute('data-name') || '' : ''), '', globalThis.FlyAirports);
-    delete values['my name'];
+    const values = T.valuesFor(leadDetails(row ? row.getAttribute('data-name') || '' : ''), null, globalThis.FlyAirports);
+    for (const item of T.MINE) delete values[item.key];
     return { values, label: values['full name'] || `lead ${values['lead id']}`, leadId: values['lead id'] };
   }
 
@@ -220,7 +221,7 @@
       return;
     }
 
-    const values = T.valuesFor(leadDetails(name), saved.myName, globalThis.FlyAirports);
+    const values = T.valuesFor(leadDetails(name), saved.mine, globalThis.FlyAirports);
     for (const item of saved.items) {
       const filled = T.fill(item.body, values);
       const row = element('button', 'flx-tp-item');
@@ -232,9 +233,10 @@
       row.title = filled.text;
       row.setAttribute('data-text', filled.text);
       const notes = [];
-      const notOnLead = filled.missing.filter((key) => key !== 'my name');
+      const notOnLead = filled.missing.filter((key) => !T.isMine(key));
       if (notOnLead.length) notes.push(`Not on this lead: ${notOnLead.map((key) => BLANK_LABELS[key] || key).join(', ')}`);
-      if (filled.missing.includes('my name')) notes.push('Set your name under Edit');
+      const mine = T.mineMissing(filled.missing);
+      if (mine) notes.push(`Set your ${mine} under Edit`);
       if (filled.unknown.length) notes.push(`Unknown blank: ${filled.unknown.join(', ')}`);
       if (notes.length) row.append(element('span', 'flx-tp-warn', notes.join(' · ')));
       // A blank that can't be filled: the first click only warns; click again to send it as is.

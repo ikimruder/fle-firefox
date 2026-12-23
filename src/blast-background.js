@@ -33,8 +33,7 @@ async function gmailSignIn(interactive) {
     client_id: GMAIL_CLIENT_ID,
     response_type: 'token',
     redirect_uri: chrome.identity.getRedirectURL(),
-    scope: GMAIL_SCOPE,
-    include_granted_scopes: 'true',
+    scope: GMAIL_SCOPE, // only this: not also what you allowed FLE before
     hd: 'flyluxury.com',
   });
   if (interactive) params.set('prompt', 'select_account');
@@ -55,7 +54,10 @@ async function gmailSignIn(interactive) {
   } catch (_error) {
     info = {};
   }
-  const email = String(info.email || (account && account.email) || '');
+  const email = String(info.email || (account && account.email) || '').toLowerCase();
+  // Only a Fly Luxury Gmail, and (renewing quietly) only the one you connected.
+  if (!self.FlyGuard.isFlyLuxury(email)) throw new Error('access_denied');
+  if (!interactive && account && account.email && email !== String(account.email).toLowerCase()) throw new Error('other-account');
   await chrome.storage.session.set({ [GMAIL_TOKEN_KEY]: { token, expiresAt, email } });
   await chrome.storage.local.set({ [BLAST.STORAGE.account]: { email, name: String(info.name || '') } });
   return { token, email };
@@ -341,6 +343,11 @@ async function runBlast() {
         await updateBlastJob((current) => current && Object.assign(current, { status: 'paused', note: 'daily-cap' }));
         return;
       }
+      // FLE turned off (signed out, blocked, turned off by Evan) while a blast is going: it stops here.
+      if (await self.FlyGuard.why()) {
+        await updateBlastJob((current) => (current && current.id === job.id && current.status === 'sending' ? Object.assign(current, { status: 'paused', note: 'locked' }) : undefined));
+        return;
+      }
       let account;
       try {
         account = await gmailToken();
@@ -349,16 +356,24 @@ async function runBlast() {
         return;
       }
       const item = job.items[index];
+      // Taken only if it's still this blast, still going: Pause or Cancel pressed just now (Google can take
+      // a few seconds to renew the sign-in) means it isn't sent.
+      let taken = false;
       await updateBlastJob((current) => {
-        if (current && current.items[index]) current.items[index].state = 'sending';
+        const next = current && current.id === job.id && current.status === 'sending' ? current.items[index] : null;
+        if (!next || next.state !== 'waiting') return undefined;
+        next.state = 'sending';
+        taken = true;
         return current;
       });
+      if (!taken) continue;
       const result = {};
       let extraWait = 0;
       // Last check before sending: never the same template to the same lead twice within 24 hours
       // (e.g. two Blast pages, or a list added twice).
       const already = await sentRecently(item.number, job.templateId);
-      if (already) Object.assign(result, { state: 'failed', error: 'Not sent: this lead already got this template in the last 24 hours.' });
+      if (BLAST.noEmailHit(await BLAST.getNoEmail(), item.to)) Object.assign(result, { state: 'failed', error: 'Not sent: this person is on your Do not email list.' });
+      else if (already) Object.assign(result, { state: 'failed', error: 'Not sent: this lead already got this template in the last 24 hours.' });
       else try {
         await gmailSend(account.token, buildMessage({ fromName: job.fromName, fromEmail: account.email, to: item.to, subject: item.subject, html: item.html, text: item.text }));
         authFailures = 0;
@@ -387,10 +402,14 @@ async function runBlast() {
         result.commented = commented === true;
       }
       await updateBlastJob((current) => {
-        if (!current || !current.items[index]) return current;
+        if (!current || current.id !== job.id || !current.items[index]) return undefined;
         const pause = result.pause;
         delete result.pause;
         Object.assign(current.items[index], result);
+        if (result.state === 'sent') { // it's in your Gmail now: the copy here isn't needed
+          delete current.items[index].html;
+          delete current.items[index].text;
+        }
         current.nextAt = Date.now() + blastDelay(current) + extraWait;
         if (pause && current.status === 'sending') Object.assign(current, { status: 'paused', note: pause });
         if (current.status === 'cancelled') {

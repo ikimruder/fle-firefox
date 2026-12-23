@@ -8,6 +8,7 @@
   'use strict';
   if (window.__flxPqAvail) return;
   window.__flxPqAvail = true;
+  if (globalThis.FlyGds) (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('pq-avail'); // fle-selfcheck.js
 
   const LEAD_PATH = /^\/leads\/\d+\/?$/;
   const BOX = 'flx-pq-avail';

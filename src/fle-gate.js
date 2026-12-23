@@ -85,6 +85,41 @@
     return b;
   }
 
+  // "Get it": the new FLE downloads right here, with no other page opening and no address shown (the file
+  // is read first, then saved). Chrome doesn't let an extension replace itself, so HOW says what's left.
+  // Firefox installs a .xpi from its link by itself; a link that isn't a file (a web page) opens as usual.
+  const HOW = 'Downloaded. Unzip it, replace your FLE folder with it, then press ⟳ on FLE in chrome://extensions.';
+  let getting = '';
+  async function getIt(url, latest) {
+    if (getting === 'busy') return;
+    const openLink = () => window.open(url, '_blank', 'noopener');
+    if (/\.xpi(?:$|[?#])/i.test(url)) { openLink(); return; }
+    getting = 'busy';
+    draw();
+    try {
+      const response = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+      if (!response.ok || /text\/html/i.test(response.headers.get('content-type') || '')) throw new Error('not a file');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = `FLE${latest ? ` ${latest}` : ''}.zip`;
+      link.style.display = 'none';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      getting = 'done';
+    } catch (_error) {
+      getting = '';
+      openLink();
+    }
+    draw();
+  }
+  const getItButton = (url, latest, className) => {
+    const b = button(getting === 'busy' ? 'Downloading…' : getting === 'done' ? 'Download again' : 'Get it', () => getIt(url, latest), className);
+    b.disabled = getting === 'busy';
+    return b;
+  };
+
   function draw() {
     if (!document.body) return;
     const running = Boolean(globalThis.FlFeatures); // FLE's page scripts are here
@@ -97,9 +132,10 @@
       const el = bar();
       el.className = 'lock';
       text.textContent = lock.text;
-      if (note) {
+      const more = note || (lock.url && getting === 'done' ? HOW : '');
+      if (more) {
         const small = document.createElement('small');
-        small.textContent = note;
+        small.textContent = more;
         text.append(small);
       }
       const parts = [icon, text];
@@ -108,7 +144,7 @@
         b.disabled = busy;
         parts.push(b);
       } else if (lock.url) {
-        parts.push(button('Get it', () => window.open(lock.url, '_blank')));
+        parts.push(getItButton(lock.url, ''));
       }
       el.replaceChildren(...parts);
       return;
@@ -125,8 +161,13 @@
       const el = bar();
       el.className = 'update';
       text.textContent = update.text || `FLE ${update.latest} is out. ${update.url ? 'Get the new version.' : 'Ask Evan for the new version.'}`;
+      if (update.url && getting === 'done') {
+        const small = document.createElement('small');
+        small.textContent = HOW;
+        text.append(small);
+      }
       const parts = [icon, text];
-      if (update.url) parts.push(button('Get it', () => window.open(update.url, '_blank'), 'go'));
+      if (update.url) parts.push(getItButton(update.url, update.latest, 'go'));
       parts.push(button('✕', () => {
         try {
           localStorage.setItem('flxUpdateHidden', update.latest);

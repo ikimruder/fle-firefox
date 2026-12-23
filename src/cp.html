@@ -44,6 +44,7 @@
   input[type="text"]:focus, textarea:focus { border-color: var(--accent); }
   textarea { min-height: 72px; resize: vertical; }
   .row { display: flex; gap: 12px; }
+  .row + label.field { margin-top: 12px; }
   .row > div { flex: 1; }
   .switch { display: flex; align-items: center; gap: 10px; font-weight: 600; }
   .switch input { width: 18px; height: 18px; accent-color: var(--danger); }
@@ -62,6 +63,17 @@
   #people .tag.old { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
   #people .tag.stop { background: transparent; color: var(--danger); border: 1px solid var(--danger); margin-right: 6px; }
   #people .quiet-text { color: var(--faint); }
+  #people .seen-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--faint); }
+  #people .seen-dot.now { background: #1b8a5a; }
+  #people .seen-dot.today { background: #8fb8a6; }
+  #people .seen-dot.away { background: transparent; border: 1px solid var(--faint); }
+  #people .tag.warn { background: transparent; color: var(--warn); border: 1px solid var(--warn); cursor: help; }
+  #problems { margin-top: 12px; }
+  #problems h3 { font-size: 13px; margin: 6px 0; }
+  #problems ul { list-style: none; margin: 0; padding: 0; }
+  #problems li { padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #problems .what { font-weight: 600; }
+  #problems .meta { color: var(--muted); font-size: 12px; }
   #people button.x { padding: 3px 9px; border-radius: 999px; background: transparent; color: var(--danger); border: 1px solid var(--danger); font-size: 12px; }
   button.small { padding: 3px 10px; font-size: 12px; margin-left: 8px; vertical-align: middle; }
   .warn-text { color: var(--warn) !important; }

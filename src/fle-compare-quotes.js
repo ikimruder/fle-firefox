@@ -1,5 +1,6 @@
 (() => {
 "use strict";
+  (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('compare-quotes'); // fle-selfcheck.js
 const btnId="fle-compare-quotes", dlgId="fle-quote-compare-dialog";
 const qid=/\bPQ\s*ID\s*:?\s*(\d{4,14})\b/i;
 const escText=(e)=> (e?.innerText||e?.textContent||"").trim();

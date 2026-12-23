@@ -19,6 +19,7 @@ const GUARD = (() => {
   const DOMAIN = 'flyluxury.com';
   const CLIENT_ID = '471860192234-0v182c6udcjkk9diaovv3klt35hm52ef.apps.googleusercontent.com';
   const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
+  const IDENTITY_SCOPE = 'openid email'; // the People list: says who you are, can't open or send anything
   const KEYS = Object.freeze({
     account: 'flxFleAccount', // local: { email, name, at }
     lock: 'flxLock', // local: null | { reason, text }
@@ -26,6 +27,7 @@ const GUARD = (() => {
     control: 'flxControl', // local: { at, data }
     scriptsSig: 'flxScriptsSig', // local
     token: 'flxAccountToken', // session: { token, expiresAt }
+    identity: 'flxIdentityToken', // session: { token, expiresAt, email } (IDENTITY_SCOPE only)
     checked: 'flxFilesChecked', // session: { version, ok }
   });
 
@@ -57,6 +59,7 @@ const GUARD = (() => {
       'tab-title.js',
       'flightconnections.js',
       'crm-extras.js',
+      'fle-undo.js',
       'leads-list.js',
       'blast-core.js',
       'blast-list.js',
@@ -69,7 +72,9 @@ const GUARD = (() => {
       'airport-tz-data.js',
       'fle-compare-quotes.js',
       'gds-format.js',
-      'pq-avail.js'
+      'pq-avail.js',
+      'pq-send.js',
+      'fle-selfcheck.js'
     ],
     css: [
       'matrix.css',
@@ -165,7 +170,8 @@ const GUARD = (() => {
       'gds-format.js',
       'fle-alarm.js',
       'gds-ui.js',
-      'keepalive.js'
+      'keepalive.js',
+      'fle-selfcheck.js'
     ],
     css: [
       'gds.css'
@@ -194,7 +200,8 @@ const GUARD = (() => {
       'seatmaps-data.js',
       'seatmaps-official.js',
       'seatmaps-core.js',
-      'seatmaps.js'
+      'seatmaps.js',
+      'fle-selfcheck.js'
     ],
     css: [
       'seatmaps.css'
@@ -221,7 +228,8 @@ const GUARD = (() => {
     runAt: 'document_start',
     js: [
       'fle-alarm.js',
-      'flightconnections-fill.js'
+      'flightconnections-fill.js',
+      'fle-selfcheck.js'
     ],
     css: [
       'flightconnections-quiet.css'
@@ -236,6 +244,18 @@ const GUARD = (() => {
     runAt: 'document_idle',
     js: [
       'kayak-tidy.js'
+    ]
+  },
+  {
+    // Sabre Red Web: "Send to…" under a *IA + VI* (to a lead's Add PQ)
+    id: 'fle-14',
+    matches: [
+      'https://srw.sabre.com/*'
+    ],
+    runAt: 'document_idle',
+    js: [
+      'sabre-send.js',
+      'fle-selfcheck.js'
     ]
   }
 ];
@@ -288,13 +308,14 @@ const GUARD = (() => {
   }
 
   // ---------- Fly Luxury sign-in ----------
-  async function authorize(interactive, hint) {
+  // The token can do only what `scope` says. (Never include_granted_scopes: Google would add everything
+  // you allowed FLE before, like sending email for blasts.)
+  async function authorize(interactive, hint, scope = SCOPE) {
     const params = new URLSearchParams({
       client_id: CLIENT_ID,
       response_type: 'token',
       redirect_uri: chrome.identity.getRedirectURL(),
-      scope: SCOPE,
-      include_granted_scopes: 'true',
+      scope,
       hd: DOMAIN,
     });
     if (interactive) params.set('prompt', 'select_account');
@@ -319,6 +340,9 @@ const GUARD = (() => {
       return { ok: false, reason: /cancel|closed|did not approve/i.test(String(error && error.message)) ? 'cancelled' : 'failed' };
     }
     if (!isFlyLuxury(got.email) || (got.hd && got.hd !== DOMAIN)) return { ok: false, reason: 'not-fly-luxury', email: got.email };
+    const before = (await chrome.storage.local.get(KEYS.account))[KEYS.account];
+    if (before && String(before.email).toLowerCase() !== got.email) await forgetGmail();
+    await chrome.storage.session.remove(KEYS.identity).catch(() => null);
     await chrome.storage.session.set({ [KEYS.token]: { token: got.token, expiresAt: got.expiresAt } });
     await chrome.storage.local.set({ [KEYS.account]: { email: got.email, name: got.name, at: Date.now() } });
     await apply();
@@ -326,35 +350,55 @@ const GUARD = (() => {
     return { ok: true, email: got.email };
   }
 
+  // The Gmail connected for blasts (blast-background.js) goes with the account: the next person to sign
+  // in on this computer never sends from someone else's Gmail.
+  async function forgetGmail() {
+    await chrome.storage.session.remove('flxGmailToken').catch(() => null);
+    await chrome.storage.local.remove('flxGmailAccount').catch(() => null);
+  }
+
   async function signOut() {
-    await chrome.storage.session.remove(KEYS.token).catch(() => null);
+    await chrome.storage.session.remove([KEYS.token, KEYS.identity]).catch(() => null);
+    await forgetGmail();
     await chrome.storage.local.remove(KEYS.account);
     await apply();
   }
 
-  // A Google token for FLE's Drive folder, renewed quietly (null when it needs a sign-in click).
-  async function token() {
-    const stored = await chrome.storage.session.get(KEYS.token).catch(() => ({}));
-    const saved = stored && stored[KEYS.token];
-    if (saved && saved.token && saved.expiresAt - Date.now() > 120000) return saved.token;
+  // A Google token of the signed-in account, renewed quietly (null when it needs a sign-in click, or
+  // when Google answers with another account). One renewal at a time for each kind.
+  const renewing = {};
+  async function quietToken(key, scope) {
     const account = (await chrome.storage.local.get(KEYS.account))[KEYS.account];
     if (!account) return null;
-    try {
-      const got = await authorize(false, account.email);
-      if (!isFlyLuxury(got.email)) return null;
-      await chrome.storage.session.set({ [KEYS.token]: { token: got.token, expiresAt: got.expiresAt } });
-      return got.token;
-    } catch (_error) {
-      return null;
+    const email = String(account.email || '').toLowerCase();
+    const stored = await chrome.storage.session.get(key).catch(() => ({}));
+    const saved = stored && stored[key];
+    if (saved && saved.token && saved.expiresAt - Date.now() > 120000 && (!saved.email || saved.email === email)) return saved.token;
+    if (!renewing[key]) {
+      renewing[key] = authorize(false, email, scope)
+        .then(async (got) => {
+          if (got.email !== email || !isFlyLuxury(got.email)) return null;
+          await chrome.storage.session.set({ [key]: { token: got.token, expiresAt: got.expiresAt, email } });
+          return got.token;
+        })
+        .catch(() => null)
+        .finally(() => { delete renewing[key]; });
     }
+    return renewing[key];
   }
+  // For FLE's Drive folder (templates, Later On).
+  const token = () => quietToken(KEYS.token, SCOPE);
+  // For the People list: the script only learns whose copy this is.
+  const identityToken = () => quietToken(KEYS.identity, IDENTITY_SCOPE);
 
   // ---------- People list (Evan's Apps Script; its address is "roster" in the control file) ----------
   // Each copy checks in about once a day (name, email, version, browser), so Admin access can show
-  // who uses what. The script asks Google whose token it is, so nobody can check in as someone else.
+  // who uses what. The script asks Google whose token it is, so nobody can check in as someone else; that
+  // token only says who you are (identityToken): it can't reach your Gmail or Drive.
   const ADMIN_EMAIL = 'evan@flyluxury.com';
   const ROSTER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
-  const CHECKIN_EVERY_MS = 20 * 60 * 60 * 1000;
+  const CHECKIN_EVERY_MS = 55 * 60 * 1000; // 1.5.2: about every hour (1.5.1: once a day)
+  const CHECKIN_ALARM_MIN = 60;
   const rosterOf = (control) => (control && ROSTER.test(String(control.roster || '')) ? String(control.roster) : '');
   async function askRoster(address, body) {
     const response = await fetch(address, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
@@ -369,7 +413,7 @@ const GUARD = (() => {
       if (!address || !account || !isFlyLuxury(account.email)) return false;
       const last = stored.flxCheckin || {};
       if (!force && last.version === version() && last.email === account.email && Date.now() - (last.at || 0) < CHECKIN_EVERY_MS) return false;
-      const tok = await token();
+      const tok = await identityToken();
       if (!tok) return false;
       const answer = await askRoster(address, { action: 'checkin', token: tok, name: account.name || '', version: version(), browser: BROWSER });
       if (!answer || !answer.ok) return false;
@@ -377,6 +421,30 @@ const GUARD = (() => {
       return true;
     } catch (_error) {
       return false; // offline or the script is down: next time
+    }
+  }
+  // Problems for Evan's People list: a part that didn't start (fle-selfcheck.js) or a page FLE couldn't
+  // read (fle-alarm.js). Site, what failed, FLE version and browser; no lead or client details. The
+  // same problem goes once a day.
+  const REPORT_EVERY_MS = 20 * 60 * 60 * 1000;
+  async function report(kind, site, detail) {
+    try {
+      const stored = await chrome.storage.local.get([KEYS.control, KEYS.account, 'flxReported']);
+      const address = rosterOf(stored[KEYS.control] && stored[KEYS.control].data);
+      const account = stored[KEYS.account];
+      if (!address || !account || !isFlyLuxury(account.email)) return false;
+      const key = [version(), kind, site, detail].join('|');
+      const sent = Object.fromEntries(Object.entries(stored.flxReported || {}).filter(([, at]) => Date.now() - at < REPORT_EVERY_MS));
+      if (sent[key]) return false;
+      const tok = await identityToken();
+      if (!tok) return false;
+      const answer = await askRoster(address, { action: 'report', token: tok, name: account.name || '', version: version(), browser: BROWSER, kind, site, detail });
+      if (!answer || !answer.ok) return false;
+      sent[key] = Date.now();
+      await chrome.storage.local.set({ flxReported: sent });
+      return true;
+    } catch (_error) {
+      return false; // offline or the script is down: next time it happens
     }
   }
   // Admin access: the list (the script itself also answers only Evan).
@@ -387,7 +455,7 @@ const GUARD = (() => {
       if (!account || String(account.email || '').toLowerCase() !== ADMIN_EMAIL) return { ok: false, error: 'not-allowed' };
       const address = ROSTER.test(String(url || '')) ? String(url) : rosterOf(stored[KEYS.control] && stored[KEYS.control].data);
       if (!address) return { ok: false, error: 'no-address' };
-      const tok = await token();
+      const tok = await identityToken();
       if (!tok) return { ok: false, error: 'not-signed-in' };
       return (await askRoster(address, { action: 'list', token: tok })) || { ok: false, error: 'bad-answer' };
     } catch (_error) {
@@ -403,17 +471,20 @@ const GUARD = (() => {
   }
 
   // ---------- on / off ----------
+  // The control file is edited by hand: a wrong kind of value in it is ignored, never an error.
+  const partOf = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+  const webLink = (value) => (/^https:\/\/[^\s]+$/i.test(String(value || '')) ? String(value) : '');
   async function why() {
     if (!(await filesOk())) return { reason: 'changed', text: 'This copy of FLE was changed, so it’s turned off. Ask Evan for a fresh copy.' };
     const stored = await chrome.storage.local.get([KEYS.control, KEYS.account]);
-    const control = (stored[KEYS.control] && stored[KEYS.control].data) || {};
-    const mine = control[BROWSER] || {};
+    const control = partOf(stored[KEYS.control] && stored[KEYS.control].data);
+    const mine = partOf(control[BROWSER]);
     const account = stored[KEYS.account] || null;
     if (control.off || mine.off) return { reason: 'off', text: String(mine.message || control.message || 'FLE is turned off for now. Ask Evan.') };
     if (mine.minVersion && newer(mine.minVersion, version())) {
-      return { reason: 'old', text: updateText(mine) || `This version of FLE (${version()}) is no longer in use. Ask Evan for FLE ${mine.latest || mine.minVersion}.`, url: String(mine.url || '') };
+      return { reason: 'old', text: updateText(mine) || `This version of FLE (${version()}) is no longer in use. Ask Evan for FLE ${mine.latest || mine.minVersion}.`, url: webLink(mine.url) };
     }
-    const blocked = (control.blockedEmails || []).map((e) => String(e).toLowerCase());
+    const blocked = (Array.isArray(control.blockedEmails) ? control.blockedEmails : []).map((e) => String(e).trim().toLowerCase());
     if (account && blocked.includes(String(account.email).toLowerCase())) return { reason: 'blocked', text: 'FLE is turned off for this account. Ask Evan.' };
     if (REQUIRE_SIGNIN && (!account || !isFlyLuxury(account.email))) {
       return { reason: 'signin', text: 'Link your account with FLE to save your templates' };
@@ -453,8 +524,8 @@ const GUARD = (() => {
         chrome.declarativeNetRequest.updateEnabledRulesets(lock ? { disableRulesetIds: ids } : { enableRulesetIds: ids }).catch(() => null);
       }
       const stored = await chrome.storage.local.get([KEYS.control, KEYS.lock, KEYS.update]);
-      const mine = ((stored[KEYS.control] && stored[KEYS.control].data) || {})[BROWSER] || {};
-      const update = !lock && mine.latest && newer(mine.latest, version()) ? { latest: String(mine.latest), url: String(mine.url || ''), text: updateText(mine) } : null;
+      const mine = partOf(partOf(stored[KEYS.control] && stored[KEYS.control].data)[BROWSER]);
+      const update = !lock && mine.latest && newer(mine.latest, version()) ? { latest: String(mine.latest), url: webLink(mine.url), text: updateText(mine) } : null;
       if (JSON.stringify(stored[KEYS.lock] || null) !== JSON.stringify(lock)) await chrome.storage.local.set({ [KEYS.lock]: lock });
       if (JSON.stringify(stored[KEYS.update] || null) !== JSON.stringify(update)) await chrome.storage.local.set({ [KEYS.update]: update });
       if (chrome.action) {
@@ -475,21 +546,27 @@ const GUARD = (() => {
   async function refresh() {
     await fetchControl();
     const lock = await apply();
-    checkIn(false); // about once a day, when the People list is set up
+    checkIn(false); // about every hour, when the People list is set up
     return lock;
   }
 
   chrome.runtime.onInstalled.addListener(() => {
     chrome.alarms.create('flx-control', { periodInMinutes: CONTROL_EVERY_MIN });
+    chrome.alarms.create('flx-checkin', { periodInMinutes: CHECKIN_ALARM_MIN });
     refresh();
   });
   chrome.runtime.onStartup.addListener(() => {
     chrome.alarms.create('flx-control', { periodInMinutes: CONTROL_EVERY_MIN });
+    chrome.alarms.create('flx-checkin', { periodInMinutes: CHECKIN_ALARM_MIN });
     refresh();
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === 'flx-control') refresh();
+    if (alarm.name === 'flx-checkin') checkIn(false); // the People list's "active in the last hour"
   });
+  chrome.alarms.get('flx-checkin').then((alarm) => {
+    if (!alarm) chrome.alarms.create('flx-checkin', { periodInMinutes: CHECKIN_ALARM_MIN });
+  }).catch(() => null);
   apply(); // every time the background wakes up: cheap when nothing changed
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -514,6 +591,17 @@ const GUARD = (() => {
       );
       return true;
     }
+    if (message.type === 'flx-report') {
+      const kind = message.kind === 'selfcheck' || message.kind === 'page' ? message.kind : '';
+      const fromPage = sender && sender.tab && /^https:\/\//.test(sender.url || sender.tab.url || '');
+      const site = String(message.site || '').toLowerCase();
+      if (!kind || !fromPage || !/^[a-z0-9.-]{3,80}$/.test(site) || site !== new URL(sender.url || sender.tab.url).hostname) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      report(kind, site, String(message.detail || '').replace(/\s+/g, ' ').trim().slice(0, 300)).then((ok) => sendResponse({ ok }));
+      return true;
+    }
     if (message.type === 'flx-people') {
       const fromAdmin = sender && sender.id === chrome.runtime.id && /\/cp\.html(?:[?#]|$)/.test(sender.url || '');
       if (!fromAdmin) {
@@ -530,6 +618,6 @@ const GUARD = (() => {
     return undefined;
   });
 
-  return Object.freeze({ KEYS, apply, refresh, token, signIn, isFlyLuxury, why, checkIn });
+  return Object.freeze({ KEYS, apply, refresh, token, signIn, isFlyLuxury, why, checkIn, report });
 })();
 self.FlyGuard = GUARD;

@@ -17,9 +17,8 @@
   // @flyluxury.com one and the Email field holds exactly it, presses Submit.
   // Only once per tab, and never on the form opened from "Submit another
   // response". If no account email is shown, nothing is filled or sent.
-  // On the "Your response has been recorded" page it adds "Move to Gmail" and
-  // "Move to basis" buttons under "Submit another response", and a small X under
-  // them that closes the tab.
+  // On the "Your response has been recorded" page it adds a "Move to Gmail" button under
+  // "Submit another response", and a small X on the right of that row that closes the tab.
   const FORM_ID = '1FAIpQLSfw7ev6vrk7pJDRoDZQwtF1DOWQatDrjcn9IykdOqptqp__JA';
   const EMAIL_TEXT = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
   const SWITCH_ACCOUNT = /^switch account$/i;
@@ -34,9 +33,7 @@
   const AUTO_SENT_KEY = 'flxBasisReqAutoSent'; // per tab (sessionStorage)
   const ANOTHER_RESPONSE = /^submit another response$/i;
   const GMAIL_BUTTON_ID = 'flx-move-to-gmail';
-  const BASIS_BUTTON_ID = 'flx-move-to-basis';
   const CLOSE_BUTTON_ID = 'flx-close-form-tab';
-  const BASIS_URL = 'https://agentsearch.vercel.app/search';
 
   function normalized(value) {
     return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
@@ -157,8 +154,8 @@
     );
   }
 
-  // "Your response has been recorded": "Move to Gmail" and "Move to basis" under "Submit another
-  // response", with a small X under them that closes this tab.
+  // "Your response has been recorded": "Move to Gmail" under "Submit another response", and on the
+  // right of that row a small X that closes this tab.
   function addGmailButton(root) {
     const documentObject = root.document;
     if (documentObject.getElementById(GMAIL_BUTTON_ID)) return true;
@@ -188,10 +185,7 @@
       button.addEventListener('click', () => send(type, fallback));
       return button;
     };
-    row.append(
-      makeButton(GMAIL_BUTTON_ID, 'Move to Gmail', 'flx-open-gmail', () => root.open('https://mail.google.com/mail/u/0/#inbox', '_blank')),
-      makeButton(BASIS_BUTTON_ID, 'Move to basis', 'flx-open-basis', () => root.open(BASIS_URL, '_blank')),
-    );
+    row.append(makeButton(GMAIL_BUTTON_ID, 'Move to Gmail', 'flx-open-gmail', () => root.open('https://mail.google.com/mail/u/0/#inbox', '_blank')));
     const close = documentObject.createElement('button');
     close.id = CLOSE_BUTTON_ID;
     close.type = 'button';
@@ -199,10 +193,11 @@
     close.title = 'Close this tab';
     close.setAttribute('aria-label', 'Close this tab');
     close.style.cssText =
-      'all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin-top:10px;' +
+      'all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:28px;height:28px;margin-left:auto;' +
       'border-radius:50%;border:1px solid #dadce0;background:#fff;color:#5f6368;font:500 13px/1 Roboto,Arial,sans-serif;cursor:pointer';
     close.addEventListener('click', () => send('flx-close-form-tab', () => root.close()));
-    wrap.append(row, close);
+    row.append(close);
+    wrap.append(row);
     another.insertAdjacentElement('afterend', wrap);
     return true;
   }

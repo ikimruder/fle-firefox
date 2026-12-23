@@ -76,6 +76,7 @@
   }
 
   function start(root) {
+    (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('client-time'); // fle-selfcheck.js
     const document = root.document;
     const LEAD = /^\/leads\/\d+\/?$/;
     const FEATURE = 'clientTime';

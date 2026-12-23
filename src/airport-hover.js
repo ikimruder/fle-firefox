@@ -315,6 +315,7 @@
   }
 
   function start(root) {
+    (globalThis.FlyStarted = globalThis.FlyStarted || new Set()).add('airport-hover'); // fle-selfcheck.js
     if (!root || !root.document || root[STARTED_KEY]) return null;
     root[STARTED_KEY] = true;
 
