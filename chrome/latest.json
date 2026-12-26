@@ -1,0 +1,13 @@
+{
+  "version": "1.6.1",
+  "file": "fle-1.6.1.bin",
+  "sha256": "75189482d201613874d24097e1d4757ccfd22b97b6e9fd86f9efe02f12761b76",
+  "count": 103,
+  "news": [
+    "Leads list: a small icon left of “Reached” shows when an expert has the lead. Amber: an expert is working on it. Grey: you asked and nobody has taken it yet. Hover over it to see who.",
+    "Later On, Compare Quotes, templates, notes and the FLE menu move more smoothly.",
+    "Prices in $: a small $ next to prices in other currencies on any site. Hover over it for about how much that is in dollars. Turn it on in the FLE menu, under Switches.",
+    "The FLE menu is smaller: its switches open with one press.",
+    "From now on FLE updates from this page with one button."
+  ]
+}
