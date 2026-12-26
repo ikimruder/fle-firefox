@@ -66,7 +66,9 @@
     if (isError) box.setAttribute('data-error', '');
     box.textContent = message;
     document.body.appendChild(box);
-    setTimeout(() => box.remove(), 3600);
+    const M = globalThis.FlyMotion; // fle-motion.js
+    if (M) M.rise(box);
+    setTimeout(() => (M ? M.leave(box, () => box.remove()) : box.remove()), 3600);
   }
 
   async function copy(text) {

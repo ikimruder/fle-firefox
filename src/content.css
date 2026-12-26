@@ -273,3 +273,7 @@
   cursor: pointer !important;
 }
 [data-flx-pq-id]:hover { opacity: 0.75; }
+
+/* Compare Quotes: the page behind it dims softly (fle-motion.js moves the window itself) */
+#fle-quote-compare-dialog::backdrop { animation: flx-dim .2s ease-out; }
+@keyframes flx-dim { from { opacity: 0; } }

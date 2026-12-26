@@ -40,6 +40,14 @@
   .link-row { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 14px;
     border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; cursor: pointer; }
   .link-row:hover { color: var(--text); }
+  #switchesRow { border-top: 0; }
+  #switchesRow::after { content: " ›"; }
+  #switchesRow[aria-expanded="true"]::after { content: " ⌄"; }
+  #switches { border-top: 1px solid var(--line); }
+  #switches[hidden] { display: none; }
+  .rates { margin: 0; padding: 0 14px 8px; font-size: 11px; }
+  .rates[hidden] { display: none; }
+  .rates a { color: var(--faint); }
   .link-row:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
   details { border-top: 1px solid var(--line); padding: 0 14px; }
   summary { cursor: pointer; padding: 8px 0; color: var(--muted); font-size: 12px; list-style: none; }
@@ -103,6 +111,9 @@
     <div id="todayList"></div>
   </section>
 
+  <!-- The switches start minimized: one row opens and closes them (popup.js) -->
+  <button type="button" class="link-row" id="switchesRow" aria-expanded="false" aria-controls="switches">Switches</button>
+  <div id="switches" hidden>
   <!-- Appearance: how things look -->
   <ul class="group" aria-label="Appearance">
     <li title="Kayak, Matrix, Google and Basis in their brand colours. Off: the CRM's original green">
@@ -128,7 +139,13 @@
       <label for="featClientTime">Client timezone</label>
       <span class="switch"><input type="checkbox" role="switch" id="featClientTime"><span></span></span>
     </li>
+    <li title="A small $ next to prices in other currencies, on any site. Hover over it to see about how much that is in dollars. Your browser first asks to let FLE read the sites you open; prices stay on this computer">
+      <label for="usdPrices">Prices in $</label>
+      <span class="switch"><input type="checkbox" role="switch" id="usdPrices"><span></span></span>
+    </li>
   </ul>
+  <p class="rates" id="usdRates" hidden><a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates by Exchange Rate API</a></p>
+  </div>
 
   <button type="button" class="link-row" id="openTemplates">Templates ›</button>
   <button type="button" class="link-row" id="openBlast">Blast email ›</button>
@@ -151,6 +168,7 @@
   </footer>
 
   <script src="fl-features.js"></script>
+  <script src="fle-motion.js"></script>
   <script src="gds-format.js"></script>
   <script src="remind-time.js"></script>
   <script src="popup.js"></script>

@@ -365,20 +365,34 @@ function open(scope){
  document.getElementById(dlgId)?.remove();
  const modal=make("dialog");modal.id=dlgId;modal.setAttribute("aria-label","Compare Quotes");
  modal.style.cssText="width:min(1350px,95vw);max-height:85vh;border:1px solid var(--flx-line,#d5ded7);border-radius:14px;padding:22px;color:var(--flx-text,#26352d);box-shadow:0 12px 38px #1234;overflow:auto";
- const x=make("button","Close");controls(x);x.style.float="right";x.addEventListener("click",()=>modal.close());
+ // It grows out of its button, and shrinks away when closed. The page is free again the moment it's
+ // closed: what fades is only a picture of it that can't be clicked (fle-motion.js).
+ const M=globalThis.FlyMotion;let at=null;
+ const seen=()=>{at=modal.getBoundingClientRect();};
+ const x=make("button","Close");controls(x);x.style.float="right";x.addEventListener("click",()=>{seen();modal.close();});
+ modal.addEventListener("cancel",seen);
  modal.append(x,make("h2","Compare Quotes"));
- modal.addEventListener("close",()=>modal.remove(),{once:true});
+ modal.addEventListener("close",()=>{
+  if(!M||!at||!at.width||!modal.isConnected){modal.remove();return;}
+  const back=getComputedStyle(modal).backgroundColor, scrolled=modal.scrollTop;
+  modal.removeAttribute("id");modal.setAttribute("aria-hidden","true");modal.inert=true;
+  Object.assign(modal.style,{display:"block",position:"fixed",inset:"auto",left:at.left+"px",top:at.top+"px",width:at.width+"px",height:at.height+"px",maxWidth:"none",maxHeight:"none",boxSizing:"border-box",margin:"0",pointerEvents:"none",zIndex:"2147483000",background:back});
+  modal.scrollTop=scrolled;
+  M.play(modal,M.calm()?[{opacity:0}]:[{opacity:0,scale:0.96}],{duration:120,easing:"ease-out",fill:"forwards"});
+  setTimeout(()=>modal.remove(),120);
+ },{once:true});
  document.body.append(modal);
  if(qs.length<2||qs.length>5){
   const message=qs.length>5?"You selected "+qs.length+" quotes. Leave up to five checked, then click Compare Quotes again.":"Check the boxes in the first column for two to five quotes, then click Compare Quotes.";
-  modal.append(make("p",message));modal.showModal();return;
+  modal.append(make("p",message));appear();return;
  }
  const scroll=make("div");scroll.style.cssText="overflow-x:auto;margin-top:12px;padding-bottom:8px";
  scroll.setAttribute("tabindex","0");scroll.setAttribute("aria-label","Selected quotes side by side");
  const grid=make("div");grid.style.cssText="display:grid;grid-template-columns:repeat("+qs.length+",minmax(230px,1fr));gap:12px";
  const cards=qs.map(renderQuote);rankQuotes(qs,cards,modal);grid.append(...cards);
  scroll.append(grid);modal.append(scroll);
- modal.showModal();
+ appear();
+ function appear(){modal.showModal();if(M)M.grow(modal,document.getElementById(btnId));}
 }
 
 let timer;

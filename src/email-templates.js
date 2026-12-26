@@ -57,7 +57,9 @@
     box.id = 'flx-template-toast';
     if (isError) box.setAttribute('data-error', '');
     document.body.appendChild(box);
-    setTimeout(() => box.remove(), 4200);
+    const M = globalThis.FlyMotion; // fle-motion.js
+    if (M) M.rise(box);
+    setTimeout(() => (M ? M.leave(box, () => box.remove()) : box.remove()), 4200);
   }
 
   const leadId = () => (/^\/leads\/(\d+)/.exec(location.pathname) || [])[1] || '';

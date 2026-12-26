@@ -1,6 +1,7 @@
 // Templates page: drag a template by the grip on its left (⠿) to put it somewhere else in the list,
 // for Texts and for Emails. The grip also moves with the arrow keys. The new order is what the
 // lead's template menu and Preview Email show, and it syncs like the rest of your templates.
+// While one is dragged, the others slide out of its way; let go, and it settles into its place.
 // attach(list, onReorder): list holds .card[data-id] cards; onReorder(ids) gets the new order.
 (() => {
   'use strict';
@@ -65,24 +66,32 @@
     const grip = event.currentTarget;
     grip.setPointerCapture(event.pointerId);
     const before = idsOf(list).join();
+    const M = globalThis.FlyMotion; // fle-motion.js
+    // Where a card belongs right now, whatever is still sliding (offsetTop doesn't see moves).
+    const top = (el) => list.getBoundingClientRect().top + (el.offsetParent === list ? el.offsetTop + list.clientTop : el.offsetTop - list.offsetTop);
     const startY = event.clientY;
     const startTop = card.getBoundingClientRect().top;
     list.classList.add('flx-dragging');
     card.classList.add('flx-drag');
     const move = (e) => {
       // The card follows the pointer; it changes places when its middle passes another card's middle.
-      card.style.transform = '';
       const want = startTop + (e.clientY - startY);
-      const height = card.getBoundingClientRect().height;
+      const height = card.offsetHeight;
       for (const other of cardsOf(list)) {
         if (other === card) continue;
-        const r = other.getBoundingClientRect();
-        const middle = r.top + r.height / 2;
-        const mine = card.getBoundingClientRect();
-        if (want + height / 2 < middle && mine.top > r.top) { other.before(card); break; }
-        if (want + height / 2 > middle && mine.top < r.top) { other.after(card); break; }
+        const at = top(other);
+        const middle = at + other.offsetHeight / 2;
+        const mine = top(card);
+        const up = want + height / 2 < middle && mine > at;
+        const down = want + height / 2 > middle && mine < at;
+        if (!up && !down) continue;
+        const was = other.getBoundingClientRect().top; // on screen, maybe halfway through a slide
+        if (up) other.before(card);
+        else other.after(card);
+        if (M) M.slide(other, was - top(other));
+        break;
       }
-      card.style.transform = `translateY(${Math.round(want - card.getBoundingClientRect().top)}px)`;
+      card.style.transform = `translateY(${Math.round(want - top(card))}px)`;
     };
     const end = () => {
       grip.removeEventListener('pointermove', move);
@@ -90,7 +99,9 @@
       grip.removeEventListener('pointercancel', end);
       list.classList.remove('flx-dragging');
       card.classList.remove('flx-drag');
+      const was = card.getBoundingClientRect().top;
       card.style.transform = '';
+      if (M) M.slide(card, was - top(card));
       const after = idsOf(list);
       if (after.join() !== before) onReorder(after, null);
     };

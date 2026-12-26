@@ -461,6 +461,63 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+// ---------- "Prices in $" (fle-usd.js): the day's rates, one list for everything ----------
+// From Exchange Rate API's open list (new once a day), kept here and asked for again when a new one is due.
+const USD_KEY = 'flxUsdRates'; // { rates: { THB: 33.9, … }, at, next, day }
+let usdAsking = null;
+async function usdRates() {
+  const { [USD_KEY]: kept } = await chrome.storage.local.get(USD_KEY);
+  const now = Date.now();
+  if (kept && now < kept.next) return kept;
+  usdAsking = usdAsking || (async () => {
+    const response = await fetch('https://open.er-api.com/v6/latest/USD', { credentials: 'omit' });
+    const data = await response.json();
+    if (data.result !== 'success' || !data.rates || !(data.rates.EUR > 0)) throw new Error('rates');
+    const at = Number(data.time_last_update_unix) * 1000 || now;
+    const fresh = {
+      rates: data.rates,
+      at,
+      next: Math.max(now + 3600000, Math.min(now + 24 * 3600000, (Number(data.time_next_update_unix) * 1000 || 0) + 10 * 60000)),
+      day: new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+    };
+    await chrome.storage.local.set({ [USD_KEY]: fresh });
+    return fresh;
+  })().finally(() => { usdAsking = null; });
+  try {
+    return await usdAsking;
+  } catch (_error) {
+    return kept && now - kept.at < 7 * 86400000 ? kept : null; // up to a week old is still "around"
+  }
+}
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'flx-usd-rates' || !sender || sender.id !== chrome.runtime.id) return false;
+  usdRates().then((r) => sendResponse(r ? { rates: r.rates, day: r.day } : null), () => sendResponse(null));
+  return true;
+});
+
+// ---------- the update page (fle-update-page.js) ----------
+// It has put new files in FLE's folder: if the version there is another one than the one running, start it.
+const UPDATE_PAGE = 'https://ikimruder.github.io/fle-firefox/chrome/';
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'flx-apply-update') return false;
+  if (!sender || sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(UPDATE_PAGE)) {
+    sendResponse({ ok: false });
+    return false;
+  }
+  fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })
+    .then((response) => response.json())
+    .then((onDisk) => {
+      if (!onDisk || !onDisk.version || onDisk.version === chrome.runtime.getManifest().version) {
+        sendResponse({ ok: false, same: true });
+        return;
+      }
+      sendResponse({ ok: true, version: onDisk.version });
+      setTimeout(() => chrome.runtime.reload(), 400);
+    })
+    .catch(() => sendResponse({ ok: false }));
+  return true;
+});
+
 // ---------- after an install or update ----------
 // Tabs that were already open still run the old copy of FLE, which
 // can't talk to the new one (buttons stop working until you refresh). Each such
@@ -626,6 +683,7 @@ const FlyReminders = (() => {
     }
     let next = Infinity;
     let due = 0;
+    let desk = null; // does Evan Desk have them? asked only when something is due
     for (const [id, item] of Object.entries(items)) {
       if (!SAFE.test(id) || !item) continue;
       if (T.isDueNow(item, now)) due += 1;
@@ -636,7 +694,8 @@ const FlyReminders = (() => {
         continue;
       }
       if (lock || !chrome.notifications || shown[id] === stamp(item) || now - at > LATE_LIMIT_MS) continue;
-      await notify(id, item);
+      if (desk === null) desk = Boolean(self.FlyDesk && (await self.FlyDesk.sync()));
+      if (!desk) await notify(id, item);
       shown[id] = stamp(item);
       changed = true;
     }
@@ -674,12 +733,12 @@ const FlyReminders = (() => {
     if (item.reminderDate) await chrome.storage.local.set({ [follow]: item.reminderDate });
     else await chrome.storage.local.remove(follow);
   }
-  function snooze(id) {
-    const later = T.wall(Date.now() + SNOOZE_MIN * 60 * 1000);
+  function snooze(id, minutes = SNOOZE_MIN) {
+    const later = T.wall(Date.now() + minutes * 60 * 1000);
     return change(id, (item) => {
       item.reminderDate = later.date;
       item.reminderTime = later.time;
-      item.reminderIn = 'me'; // 15 minutes from now on your clock
+      item.reminderIn = 'me'; // so many minutes from now, on your clock
     });
   }
   function done(id) {

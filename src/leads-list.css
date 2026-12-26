@@ -55,3 +55,8 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
 /* PQ sent 3+ days ago, no follow-up date */
 .flx-stale { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#a15c00) !important; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; vertical-align: middle; }
 .flx-stale:hover, .flx-stale:focus-visible { filter: brightness(.95); text-decoration: line-through; outline: none; }
+/* An expert has the lead (left of "Reached"): amber = working on it, grey = asked, nobody took it yet */
+.flx-expert { display: inline-block; position: relative; width: 0; height: 0; vertical-align: baseline; }
+.flx-expert > span { position: absolute; right: 6px; bottom: calc(.36em - 11px); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--flx-soft,#f1f3f6); color: var(--flx-muted,#5e6278); cursor: default; }
+.flx-expert[data-on="1"] > span { background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#8a4f00); }
+.flx-expert svg { width: 15px; height: 15px; display: block; }

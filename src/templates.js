@@ -212,11 +212,15 @@ function renderCard(template, index) {
   const card = element('section', { className: `card ecard tcard${template.open ? ' open' : ''}` }, [closed, open]);
   card.dataset.id = template.id;
   card.setOpen = (value, focus) => {
-    template.open = value;
-    card.classList.toggle('open', value);
-    closed.setAttribute('aria-expanded', String(value));
-    updateSummary();
-    if (focus) (value ? area : closed).focus();
+    const change = () => {
+      template.open = value;
+      card.classList.toggle('open', value);
+      closed.setAttribute('aria-expanded', String(value));
+      updateSummary();
+      if (focus) (value ? area : closed).focus();
+    };
+    if (globalThis.FlyMotion) globalThis.FlyMotion.fold(card, change); // fle-motion.js
+    else change();
   };
   closed.addEventListener('click', () => card.setOpen(true, true));
   collapse.addEventListener('click', () => {
@@ -244,7 +248,20 @@ function minimizeTexts(keep) {
   return changed;
 }
 
+// Cards that change place (moved, deleted, put back) slide there; one that's new fades in.
 function render(focusId) {
+  slideCards(list, () => draw(focusId));
+}
+function slideCards(box, change) {
+  const M = globalThis.FlyMotion;
+  if (!M || !box.querySelector('.card[data-id]')) {
+    change(); // the first time
+    return;
+  }
+  const cards = () => new Map([...box.querySelectorAll(':scope > .card[data-id]')].map((card) => [card.dataset.id, card]));
+  for (const card of M.flip(cards, change)) M.rise(card, 0);
+}
+function draw(focusId) {
   list.textContent = '';
   if (!templates.length) {
     list.append(element('div', { className: 'card empty', textContent: 'No templates. Press “New template” to write one.' }));

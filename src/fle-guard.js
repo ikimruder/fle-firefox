@@ -40,6 +40,7 @@ const GUARD = (() => {
     runAt: 'document_idle',
     js: [
       'fl-features.js',
+      'fle-motion.js',
       'leads-refresh.js',
       'matrix-core.js',
       'matrix-content.js',
@@ -94,7 +95,8 @@ const GUARD = (() => {
     ],
     runAt: 'document_idle',
     js: [
-      'take-lead-live.js'
+      'take-lead-live.js',
+      'expert-live.js'
     ],
     world: 'MAIN'
   },
@@ -169,6 +171,7 @@ const GUARD = (() => {
       'airport-tz-data.js',
       'gds-format.js',
       'fle-alarm.js',
+      'fle-motion.js',
       'gds-ui.js',
       'keepalive.js',
       'fle-selfcheck.js'
@@ -259,6 +262,22 @@ const GUARD = (() => {
     ]
   }
 ];
+
+  // "Prices in $" (fle-usd.js): only while its switch is on and the browser gave FLE access to all sites.
+  const USD_PLACE = { origins: ['https://*/*'] };
+  const USD_KEY = 'flxUsd'; // local: { on }
+  const USD_SCRIPT = {
+    id: 'fle-usd',
+    matches: ['https://*/*'],
+    excludeMatches: ['crm.flyluxury.com', 'mail.google.com', 'docs.google.com', 'drive.google.com', 'calendar.google.com', 'accounts.google.com', '*.ringcentral.com', 'srw.sabre.com', 'claude.ai', 'ikimruder.github.io'].map((h) => `https://${h}/*`),
+    runAt: 'document_idle',
+    allFrames: true,
+    js: ['fle-usd.js'],
+  };
+  async function usdOn() {
+    const stored = await chrome.storage.local.get(USD_KEY);
+    return Boolean(stored[USD_KEY] && stored[USD_KEY].on && (await chrome.permissions.contains(USD_PLACE).catch(() => false)));
+  }
 
   const version = () => chrome.runtime.getManifest().version;
   const newer = (a, b) => {
@@ -492,18 +511,19 @@ const GUARD = (() => {
     return null;
   }
 
-  const signature = () => JSON.stringify(SCRIPTS);
+  const signature = (list) => JSON.stringify(list);
 
   async function setScripts(on) {
     const registered = await chrome.scripting.getRegisteredContentScripts().catch(() => []);
     const sig = (await chrome.storage.local.get(KEYS.scriptsSig))[KEYS.scriptsSig];
-    const mineIds = new Set(SCRIPTS.map((s) => s.id));
+    const list = on && (await usdOn()) ? [...SCRIPTS, USD_SCRIPT] : SCRIPTS;
+    const mineIds = new Set(list.map((s) => s.id));
     const ours = registered.filter((s) => mineIds.has(s.id) || /^fle-/.test(s.id));
-    if (on && sig === signature() && ours.length === SCRIPTS.length && SCRIPTS.every((s) => ours.some((r) => r.id === s.id))) return;
+    if (on && sig === signature(list) && ours.length === list.length && list.every((s) => ours.some((r) => r.id === s.id))) return;
     if (ours.length) await chrome.scripting.unregisterContentScripts({ ids: ours.map((s) => s.id) }).catch(() => null);
     if (on) {
-      await chrome.scripting.registerContentScripts(SCRIPTS.map((s) => Object.assign({ persistAcrossSessions: true }, s)));
-      await chrome.storage.local.set({ [KEYS.scriptsSig]: signature() });
+      await chrome.scripting.registerContentScripts(list.map((s) => Object.assign({ persistAcrossSessions: true }, s)));
+      await chrome.storage.local.set({ [KEYS.scriptsSig]: signature(list) });
     } else {
       await chrome.storage.local.remove(KEYS.scriptsSig);
     }
@@ -568,6 +588,24 @@ const GUARD = (() => {
     if (!alarm) chrome.alarms.create('flx-checkin', { periodInMinutes: CHECKIN_ALARM_MIN });
   }).catch(() => null);
   apply(); // every time the background wakes up: cheap when nothing changed
+
+  // "Prices in $" switched on or off, or its access to all sites given or taken back (the menu may have
+  // closed while the browser asked, so this doesn't depend on it).
+  async function usdChanged() {
+    await applying;
+    await apply();
+    if (!(await usdOn()) || (await why())) return;
+    const skip = USD_SCRIPT.excludeMatches.map((m) => new RegExp(`^${m.replace(/[.]/g, '\\.').replace(/\*/g, '.*')}$`));
+    for (const tab of await chrome.tabs.query({ url: 'https://*/*' }).catch(() => [])) {
+      if (tab.discarded || tab.id == null || skip.some((re) => re.test(tab.url || ''))) continue;
+      chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: USD_SCRIPT.js }).catch(() => null);
+    }
+  }
+  chrome.permissions.onAdded.addListener(usdChanged);
+  chrome.permissions.onRemoved.addListener(usdChanged);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[USD_KEY]) usdChanged();
+  });
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || typeof message.type !== 'string') return undefined;

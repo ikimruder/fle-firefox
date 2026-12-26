@@ -191,14 +191,15 @@
     return el;
   }
   function visualFor(el) {
-    const badge=el.querySelector('[class*="badge"],[class*="label"]') || el.firstElementChild || el;
-    const icon=el.querySelector("svg");
+    const ours=e=>e.closest(".flx-expert"); // FLE's own mark in the Reached cell isn't part of it
+    const badge=el.querySelector('[class*="badge"],[class*="label"]') || [...el.children].find(c=>!ours(c)) || el;
+    const icon=[...el.querySelectorAll("svg")].find(s=>!ours(s));
     const fontIcon=el.querySelector("i,[class*=fa-],[class*=ki-]");
     const iconBox=(icon||fontIcon)?.getBoundingClientRect();
     const req=el.querySelector(".flx-req");
     const requestParts=req?[...req.childNodes].map(n=>({text:n.textContent||"",c:n.nodeType===1?classClean(n.getAttribute("class")):""})).filter(x=>x.text):[];
     const style=window.getComputedStyle(badge);
-    const tooltip=el.querySelector("[title],[data-bs-original-title],[aria-label]");
+    const tooltip=[...el.querySelectorAll("[title],[data-bs-original-title],[aria-label]")].find(t=>!ours(t));
     return {
       cell:classClean(el.getAttribute("class")),
       badge:classClean(badge===el?"":badge.getAttribute("class")),
@@ -348,6 +349,7 @@
   function tryWrite(id, remove, name) {
     if (busy || !ready || !SAFE.test(id)) return;
     busy = true;
+    if (remove) fadeRow(id);
     const cacheKey=rowCacheKey;
     const follow="fleSentFollowOn:"+id;
     local.get(remove?[KEY,follow]:[KEY,cacheKey]).then((got) => {
@@ -367,7 +369,7 @@
           if(r[cacheKey]?.at===snapshot.at) return local.remove(cacheKey);
         }).catch(()=>{});
       });
-    }).catch(() => { window.alert("Later On could not save. Please try again."); })
+    }).catch(() => { unfade(); window.alert("Later On could not save. Please try again."); })
       .finally(() => {busy = false; schedule();});
   }
   const localValue="__fle_later_local_only__";
@@ -532,6 +534,7 @@
     if(["date","time"].includes(document.activeElement?.type)&&pane.contains(document.activeElement)) return;
     if(pane.dataset.rev===rev) return;
     pane.dataset.rev=rev;
+    const M=globalThis.FlyMotion, hadRows=!!pane.querySelector("tbody");
     const heading=make("h3","Later On");
     const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Add a time to get a pop-up reminder then (on your clock or the client’s). Synced to your Drive with your templates." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
     const scroller=make("div"); scroller.style.overflowX="auto";
@@ -554,6 +557,7 @@
     head.append(top);
     for (const [id,item] of entries) {
       const row=make("tr");
+      row.dataset.lead=id;
       const cell=make("td"), link=make("a",id);
       link.href="/leads/"+id; link.target="_blank";link.rel="noopener";cell.append(link);row.append(cell);
       for(const [k] of cols){
@@ -610,8 +614,21 @@
       body.append(row);
     }
     table.append(head,body);scroller.append(table);
-    pane.replaceChildren(heading,note,scroller);
+    // A lead taken off, put back (Undo) or with another date: the rows slide to their new places.
+    const put=()=>pane.replaceChildren(heading,note,scroller);
+    fading.clear();
+    if(!M||!hadRows) put();
+    else for(const back of M.flip(()=>new Map([...pane.querySelectorAll("tr[data-lead]")].map(r=>[r.dataset.lead,r])),put))
+      M.play(back,[{opacity:0},{opacity:1}],{delay:40,fill:"backwards"});
   }
+  // The row fades at once while the removal is being saved; if that fails it comes back.
+  const fading=new Map();
+  function fadeRow(id) {
+    const row=get(paneId)?.querySelector('tr[data-lead="'+id+'"]'), M=globalThis.FlyMotion;
+    const move=row&&M?M.play(row,[{opacity:0}],{duration:120,easing:"ease-out",fill:"forwards"}):null;
+    if(move) fading.set(id,move);
+  }
+  function unfade() { for(const move of fading.values()) move.cancel(); fading.clear(); }
   function draw() { collectVisibleMetadata(); drawList(); drawDetail(); }
   // 1.5.1: follow-up dates set on lead pages before Later On took them in join Later On once,
   // with that date as the Reminder date (a lead already on Later On keeps its own reminder).

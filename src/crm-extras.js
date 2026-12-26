@@ -229,6 +229,8 @@
 
     function toast(text) {
       let box = documentObject.getElementById('flx-crm-toast');
+      const M = globalThis.FlyMotion; // fle-motion.js
+      const up = Boolean(box) && box.style.display === 'block' && !(M && M.stay(box)); // already showing: only its text changes
       if (!box) {
         box = documentObject.createElement('div');
         box.id = 'flx-crm-toast';
@@ -236,10 +238,10 @@
       }
       box.textContent = text;
       box.style.display = 'block';
+      if (M && !up) M.rise(box);
       root.clearTimeout(toastTimer);
-      toastTimer = root.setTimeout(() => {
-        box.style.display = 'none';
-      }, 1800);
+      const gone = () => { box.style.display = 'none'; };
+      toastTimer = root.setTimeout(() => (M ? M.leave(box, gone) : gone()), 1800);
     }
 
     function copyText(text) {

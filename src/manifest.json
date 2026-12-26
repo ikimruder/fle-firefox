@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FLE",
-  "version": "1.6",
+  "version": "1.6.1",
   "description": "Speeds up FlyLuxury CRM work: one-click flight searches, Sabre *I/VI*/OB/IB copying, Gmail and RingCentral contact, and quick lead tools.",
   "permissions": [
     "scripting",
@@ -33,6 +33,13 @@
     "https://script.googleusercontent.com/*",
     "https://srw.sabre.com/*"
   ],
+  "optional_host_permissions": [
+    "http://127.0.0.1/*",
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "background": {
     "scripts": [
       "fle-guard.js",
@@ -40,6 +47,7 @@
       "blast-core.js",
       "blast-background.js",
       "remind-time.js",
+      "desk-link.js",
       "background.js"
     ]
   },

@@ -3,7 +3,9 @@
 // for the client), "⏳ No follow-up" on PQ sent leads whose PQ went out 3+ days ago without a
 // follow-up date, and what the FLE menu's "Today" list needs (client names, 🔥 leads with no PQ),
 // and a "Rushed" switch next to Filter (shows only those 🔥 leads). The switch starts off on every
-// page load.
+// page load. A small person-with-a-star left of "Reached" while an expert has the lead ("Ask an
+// Expert"): amber = an expert is on it, grey = asked, nobody took it yet, nothing otherwise
+// (expert-live.js finds out).
 //   "22-Dec-26 SEA-MRS-SEA (Ax1)"  →  "🔥 Dec 22 · SEA ⇄ MRS · 1 pax"
 // ⇄ round trip, → one-way (and each leg of a multi-city trip); no year unless the date is in the past
 // or more than a year away (likely a typo); 2+ passengers in red. Hover shows the CRM's original text.
@@ -85,7 +87,7 @@
     }
 
     const onList = () => /^\/leads\/?$/.test(root.location.pathname);
-    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale');
+    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale, .flx-expert');
     // FLE's own "Later On" list (saved leads) sits on this page too: the CRM-list tools below leave it alone.
     const inLater = (el) => Boolean(el && el.closest && el.closest('#fle-later-pane'));
 
@@ -265,7 +267,7 @@
       const key = heads.join('|');
       const known = columns.get(table);
       if (known && known.key === key) return known;
-      const found = { key, client: heads.indexOf('client'), status: heads.indexOf('status'), assigned: heads.indexOf('assigned on') };
+      const found = { key, client: heads.indexOf('client'), status: heads.indexOf('status'), assigned: heads.indexOf('assigned on'), reached: heads.indexOf('reached') };
       columns.set(table, found);
       return found;
     }
@@ -313,6 +315,82 @@
         }
         if (dot.nextElementSibling !== tel) tel.before(dot);
       }
+    }
+
+    // ---- "Ask an Expert": who has the lead (expert-live.js asks the CRM and keeps the answers) ----
+    const EXPERT = 'flx-expert';
+    const EXPERT_KEY = 'flx-experts'; // { lead number: [status, expert's name, asked at] }
+    const EXPERT_OLD_MS = 30 * 60000; // an answer this old isn't shown any more
+    // Person with a star (Tabler Icons, MIT)
+    const EXPERT_ICON = ['M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0', 'M6 21v-2a4 4 0 0 1 4 -4h.5', 'M17.8 20.817l-2.172 1.138a.392 .392 0 0 1 -.568 -.41l.415 -2.411l-1.757 -1.707a.389 .389 0 0 1 .217 -.665l2.428 -.352l1.086 -2.193a.392 .392 0 0 1 .702 0l1.086 2.193l2.428 .352a.39 .39 0 0 1 .217 .665l-1.757 1.707l.414 2.41a.39 .39 0 0 1 -.567 .411l-2.172 -1.138'];
+    let expertRaw = '';
+    let experts = {};
+    function readExperts() {
+      let raw = '';
+      try {
+        raw = root.localStorage.getItem(EXPERT_KEY) || '';
+      } catch (_error) {
+        raw = '';
+      }
+      if (raw === expertRaw) return;
+      expertRaw = raw;
+      try {
+        const value = JSON.parse(raw || '{}');
+        experts = value && typeof value === 'object' ? value : {};
+      } catch (_error) {
+        experts = {};
+      }
+    }
+    function expertMark() {
+      const mark = document.createElement('span');
+      mark.className = EXPERT; // no width of its own, so "Reached" stays where it is
+      const tile = document.createElement('span');
+      tile.setAttribute('role', 'img');
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+      for (const d of EXPERT_ICON) {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', d);
+        svg.append(path);
+      }
+      tile.append(svg);
+      mark.append(tile);
+      return mark;
+    }
+    function expertMarks(rows, now) {
+      readExperts();
+      for (const { row, id } of rows) {
+        const cell = row.cells[columnsOf(row).reached] || null;
+        const known = Array.isArray(experts[id]) ? experts[id] : null;
+        const status = known && now.getTime() - known[2] < EXPERT_OLD_MS ? known[0] : null;
+        let mark = row.querySelector(`.${EXPERT}`);
+        if (!cell || (status !== 0 && status !== 1)) {
+          if (mark) mark.remove();
+          continue;
+        }
+        if (!mark) mark = expertMark();
+        const tile = mark.firstElementChild;
+        const text = status === 1 ? `${String(known[1] || '').trim() || 'An expert'} is working on it` : 'You asked an expert. Nobody has taken it yet';
+        if (mark.getAttribute('data-on') !== String(status)) mark.setAttribute('data-on', String(status));
+        if (tile.title !== text) {
+          tile.title = text;
+          tile.setAttribute('aria-label', text);
+        }
+        // Right before the cell's text, inside the element that holds it.
+        const walker = document.createTreeWalker(cell, root.NodeFilter.SHOW_TEXT);
+        let words = walker.nextNode();
+        while (words && !words.nodeValue.trim()) words = walker.nextNode();
+        const place = words ? words.parentElement : cell;
+        if (words ? mark.nextSibling !== words : mark.parentElement !== cell) place.insertBefore(mark, words || cell.firstChild);
+      }
+    }
+    try {
+      document.documentElement.setAttribute('data-flx-experts', ''); // expert-live.js only asks while this is here
+      document.addEventListener(EXPERT_KEY, () => soon());
+      root.addEventListener('storage', (event) => { if (event.key === EXPERT_KEY) soon(); });
+    } catch (_error) {
+      // no marks
     }
 
     // ---- Saved data: follow-up dates, PQ dates, client names, 🔥 leads with no PQ ----
@@ -538,6 +616,7 @@
       const rows = leadRows();
       callDots(rows, today);
       staleMarks(rows, today);
+      expertMarks(rows, today);
       saveNames(rows);
       saveNoPq(rows, infoOf, today);
       // Every lead row that isn't departing within 20 days (or whose details can't be read) is "cold".

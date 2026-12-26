@@ -32,6 +32,8 @@
   let toastTimer = null;
   function toast(text, isError) {
     let box = document.getElementById('flx-gds-toast');
+    const M = globalThis.FlyMotion; // fle-motion.js
+    const up = Boolean(box) && box.style.display !== 'none' && !(M && M.stay(box)); // already showing: only its text changes
     if (!box) {
       box = document.createElement('div');
       box.id = 'flx-gds-toast';
@@ -40,8 +42,10 @@
     box.textContent = text;
     box.className = isError === 'warn' ? 'flx-gds-warn' : isError ? 'flx-gds-error' : '';
     box.style.display = 'block';
+    if (M && !up) M.rise(box);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (box.style.display = 'none'), isError ? 5500 : 2200);
+    const gone = () => { box.style.display = 'none'; };
+    toastTimer = setTimeout(() => (M ? M.leave(box, gone) : gone()), isError ? 5500 : 2200);
   }
 
   async function writeClipboard(text) {

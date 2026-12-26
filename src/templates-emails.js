@@ -809,15 +809,19 @@
     const card = element('section', { className: `card ecard${t.open ? ' open' : ''}` }, [closed, open]);
     card.dataset.id = t.id;
     const setOpen = (value, focus) => {
-      t.open = value;
-      card.classList.toggle('open', value);
-      closed.setAttribute('aria-expanded', String(value));
-      if (!value) {
-        updateSummary();
-        if (focus) closed.focus();
-      } else if (focus) {
-        nameInput.focus();
-      }
+      const change = () => {
+        t.open = value;
+        card.classList.toggle('open', value);
+        closed.setAttribute('aria-expanded', String(value));
+        if (!value) {
+          updateSummary();
+          if (focus) closed.focus();
+        } else if (focus) {
+          nameInput.focus();
+        }
+      };
+      if (globalThis.FlyMotion) globalThis.FlyMotion.fold(card, change); // fle-motion.js
+      else change();
     };
     card.setOpen = setOpen;
     closed.addEventListener('click', () => setOpen(true, true));
@@ -850,6 +854,9 @@
   }
 
   function render(focusId) {
+    slideCards(list, () => draw(focusId)); // templates.js
+  }
+  function draw(focusId) {
     list.textContent = '';
     if (!templates.length) {
       list.append(element('div', { className: 'card empty', textContent: 'No email templates. Press “New email template” to write one.' }));

@@ -37,7 +37,9 @@
     if (isError) box.setAttribute('data-error', '');
     box.textContent = message;
     document.body.appendChild(box);
-    setTimeout(() => box.remove(), 3200);
+    const M = globalThis.FlyMotion; // fle-motion.js
+    if (M) M.rise(box);
+    setTimeout(() => (M ? M.leave(box, () => box.remove()) : box.remove()), 3200);
   }
 
   const updatedMessage = () => toast('FLE was updated. Refresh this page to use the blast list.', true);

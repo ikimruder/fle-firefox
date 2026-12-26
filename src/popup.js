@@ -90,6 +90,51 @@ chrome.storage.sync.get(FEATURES, (values) => {
   }
 });
 
+// ---- The switches start minimized; the row above them opens and closes them ----
+(() => {
+  const row = document.getElementById('switchesRow');
+  const panel = document.getElementById('switches');
+  row.addEventListener('click', () => {
+    const open = panel.hidden;
+    const change = () => {
+      panel.hidden = !open;
+      row.setAttribute('aria-expanded', String(open));
+    };
+    const M = globalThis.FlyMotion; // fle-motion.js: what's below slides, the switches unroll
+    if (!M || M.calm()) {
+      change();
+      return;
+    }
+    const below = [];
+    for (let el = panel.nextElementSibling; el; el = el.nextElementSibling) if (el.tagName !== 'SCRIPT') below.push([el, el]);
+    M.flip(() => new Map(below), change);
+    if (open) M.play(panel, [{ clipPath: `inset(0 0 ${panel.offsetHeight}px 0)`, opacity: 0 }, { clipPath: 'inset(0 0 0px 0)', opacity: 1 }]);
+  });
+})();
+
+// ---- "Prices in $" (fle-usd.js): off until switched on, because it needs access to all sites ----
+(() => {
+  const PLACE = { origins: ['https://*/*'] };
+  const box = document.getElementById('usdPrices');
+  const rates = document.getElementById('usdRates');
+  const draw = (on) => {
+    box.checked = on;
+    box.setAttribute('aria-checked', String(on));
+    rates.hidden = !on;
+  };
+  Promise.all([chrome.storage.local.get('flxUsd'), chrome.permissions.contains(PLACE)]).then(([stored, allowed]) => draw(Boolean(stored.flxUsd && stored.flxUsd.on && allowed)));
+  box.addEventListener('change', async () => {
+    const want = box.checked;
+    // Saved first: some browsers close this menu while they ask. Without the access it counts as off.
+    const saving = chrome.storage.local.set({ flxUsd: { on: want } });
+    const ok = want ? await chrome.permissions.request(PLACE).catch(() => false) : false; // straight from the click, or the browser refuses
+    await saving;
+    if (want && !ok) await chrome.storage.local.set({ flxUsd: { on: false } });
+    if (!want) await chrome.permissions.remove(PLACE).catch(() => null);
+    draw(want && ok);
+  });
+})();
+
 // ---- Text templates page ----
 // Runs inside the lead's tab (sent there as code, so it must stand on its own).
 function leadPreviewInPage() {
@@ -131,7 +176,43 @@ chrome.storage.local.get('flxFleAccount', (stored) => {
   });
   const templates = document.getElementById('openTemplates');
   templates.parentNode.insertBefore(row, templates);
+  deskRow();
 });
+
+// Lead reminders in the notch of Evan Desk (desk-link.js). Same: only there for him.
+function deskRow() {
+  const PLACE = { origins: ['http://127.0.0.1/*'] }; // this PC only; asked for when it's switched on
+  const li = document.createElement('li');
+  li.title = 'Follow-ups show in the notch of Evan Desk on this PC, with Done and Snooze. Off: FLE’s own notifications';
+  const label = document.createElement('label');
+  label.htmlFor = 'featDesk';
+  label.textContent = 'Reminders in Evan Desk';
+  const box = document.createElement('span');
+  box.className = 'switch';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.setAttribute('role', 'switch');
+  input.id = 'featDesk';
+  box.append(input, document.createElement('span'));
+  li.append(label, box);
+  document.getElementById('featClientTime').closest('ul').append(li);
+  Promise.all([chrome.storage.local.get('flxDesk'), chrome.permissions.contains(PLACE)]).then(([stored, allowed]) => {
+    const desk = stored.flxDesk || {};
+    input.checked = Boolean(desk.on && allowed);
+    if (input.checked && !(Date.now() - (desk.at || 0) < 3 * 60 * 1000)) label.textContent = 'Reminders in Evan Desk (not open)';
+  });
+  input.addEventListener('change', async () => {
+    const want = input.checked;
+    // Asked straight from the click, or the browser refuses.
+    const ok = !want || (await chrome.permissions.request(PLACE).catch(() => false));
+    input.checked = want && ok;
+    await chrome.storage.local.set({ flxDesk: { on: want && ok } });
+    if (want) return;
+    // Evan Desk forgets the list, then FLE gives the permission back.
+    await fetch('http://127.0.0.1:47613/fle', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '{"v":1,"leads":[]}', credentials: 'omit', signal: AbortSignal.timeout(1500) }).catch(() => null);
+    chrome.permissions.remove(PLACE).catch(() => null);
+  });
+}
 
 // ---- Blast email page ----
 document.getElementById('openBlast').addEventListener('click', () => {
@@ -397,6 +478,14 @@ function todayItems(stored, today) {
     .sort((a, b) => a.days - b.days);
   return { follow: follow.sort(byDate), noPq };
 }
+let todayCame = false; // its rows come in one after another once, when the menu opens
+function todayComesIn(list) {
+  const M = globalThis.FlyMotion; // fle-motion.js
+  if (todayCame || !M) return;
+  todayCame = true;
+  if (M.calm()) return;
+  [...list.children].forEach((row, i) => M.rise(row, -7, { delay: Math.min(i, 8) * 20, fill: 'backwards' }));
+}
 function drawToday(state) {
   const section = document.getElementById('today');
   if (!section) return;
@@ -448,6 +537,7 @@ function drawToday(state) {
     }
     document.getElementById('todayCount').textContent = total ? String(total) : '';
     section.hidden = false;
+    todayComesIn(list);
   });
 }
 
