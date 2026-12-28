@@ -23,6 +23,9 @@
   .btn svg { width: 24px; height: 24px; }
   .facts { margin-top: 18px; color: #aeb9cc; font-size: 14px; }
   .facts b { color: #fff; font-weight: 600; }
+  .btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+  .btn.new { background: rgba(255,255,255,.06); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(206,166,125,.6); }
+  .btn.new:hover { background: rgba(255,255,255,.12); }
   .link { background: none; border: 0; padding: 4px; font: inherit; font-size: 15px; color: var(--gold-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .btn:focus-visible, .link:focus-visible, .copy:focus-visible, summary:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 3px; }
   .panel { max-width: 600px; margin: 26px auto 0; background: #fff; color: var(--ink); border-radius: 14px; padding: 18px 22px; text-align: left; font-size: 16px; animation: up .2s var(--ease); }
@@ -56,15 +59,20 @@
 <section class="hero">
   <div class="logo"><img src="../fle-icon.png" alt=""></div>
   <h1>FLE for Chrome</h1>
-  <p class="tag">The Fly Luxury CRM helper. One button updates it, nothing to download or unzip.</p>
+  <p class="tag">The Fly Luxury CRM helper. Update it or get it for the first time here, nothing to unzip.</p>
 
   <div id="ready" hidden>
+    <div class="btns">
     <button class="btn" id="update" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 4v7h-7"/></svg>
       <span id="updateText">Update FLE</span>
     </button>
-    <div class="facts">Version <b id="ver"></b><span id="mine"></span> &nbsp;·&nbsp; Chrome asks for your FLE folder: choose it, then allow the changes</div>
-    <p style="margin:14px 0 0"><button class="link" id="install" type="button">I don't have FLE yet</button></p>
+    <button class="btn new" id="install" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg>
+      <span>I'm new, get FLE</span>
+    </button>
+    </div>
+    <div class="facts">Version <b id="ver"></b><span id="mine"></span> &nbsp;·&nbsp; Updating: choose your FLE folder. New: choose where FLE should live, such as Documents</div>
   </div>
 
   <div class="panel" id="panel" aria-live="polite" hidden></div>

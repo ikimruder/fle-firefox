@@ -137,9 +137,11 @@
 
   // ---------- after writing ----------
   const running = () => root.getAttribute('data-flx-version'); // FLE 1.6.1+ on this page says which it is
+  // 1.6.1.1 is a corrected 1.6.1: people see "1.6.1", the fourth number only tells the two apart.
+  const shown = (version) => String(version || '').split('.').slice(0, 3).join('.');
   function done() {
     session.set('fle-waiting', null);
-    panel('good', `FLE ${latest.version} is on`, p('Refresh the CRM and the other tabs you have open, and you’re set.'));
+    panel('good', `FLE ${shown(latest.version)} is on`, p('Refresh the CRM and the other tabs you have open, and you’re set.'));
   }
   function askRestart() {
     return new Promise((yes) => {
@@ -251,7 +253,7 @@
     const ua = navigator.userAgent;
     const link = 'https://ikimruder.github.io/fle-firefox/chrome/';
     latest = await fetch('latest.json', { cache: 'no-store' }).then((r) => r.json());
-    for (const id of ['ver', 'ver2']) $(id).textContent = latest.version;
+    for (const id of ['ver', 'ver2']) $(id).textContent = shown(latest.version);
     $('news').replaceChildren(...latest.news.map((t) => el('li', { textContent: t })));
     if (/firefox|fxios/i.test(ua)) {
       panel('', 'You’re in Firefox', p('Firefox has its own FLE, and it updates by itself.'), el('a', { href: '../', textContent: 'FLE for Firefox' }));
@@ -277,7 +279,7 @@
     $('ready').hidden = false;
     const mine = running();
     const waiting = session.get('fle-waiting');
-    if (mine) $('mine').textContent = mine === latest.version ? ' (you have it)' : ` (you have ${mine})`;
+    if (mine) $('mine').textContent = mine === latest.version ? ' (you have it)' : shown(mine) === shown(latest.version) ? ' (yours is missing the latest fixes)' : ` (you have ${shown(mine)})`;
     if (mine === latest.version) {
       if (waiting) done();
       else $('updateText').textContent = 'Update again';
