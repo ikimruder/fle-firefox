@@ -1,9 +1,14 @@
 {
-  "version": "1.6.2",
-  "file": "fle-1.6.2.bin",
-  "sha256": "6aa887630616fa4e0f9ef30268e6d7bc14dbc55164465f857baeb9089acdfb13",
-  "count": 106,
+  "version": "1.7",
+  "file": "fle-1.7.bin",
+  "sha256": "a1c363738f3b893055adba96f41192d179ff6d46ff1d90ff46d1bc452c5e4907",
+  "count": 110,
   "news": [
+    "Active leads is cleaner: a line above leads with a PQ, and a Follow-up column instead of Profit. You can turn it off in the FLE menu, under Switches.",
+    "A new Set follow-up: pick a day and time, add a note, press Save.",
+    "FLE reminds you 10 minutes before a follow-up and again at the time, and keeps it on screen until it’s done.",
+    "Your phone can remind you too: switch on Follow-ups in my calendar in the FLE menu, under Switches.",
+    "FTQ next to the client’s name: press it once you’ve asked, then pick email or call.",
     "Press a date in a lead to see the trip on a calendar.",
     "The PQ window warns about tight layovers, airport changes, long waits and mixed cabins.",
     "The leads list numbers your leads for the month. A green icon means the expert is done and PQs still need a price.",
