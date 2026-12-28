@@ -1,13 +1,13 @@
 {
-  "version": "1.6.1.1",
-  "file": "fle-1.6.1.1.bin",
-  "sha256": "2a0adf74001e552e2353f985d167197709f523bd673c06a0ae00c2aaeb2471b6",
-  "count": 105,
+  "version": "1.6.2",
+  "file": "fle-1.6.2.bin",
+  "sha256": "6aa887630616fa4e0f9ef30268e6d7bc14dbc55164465f857baeb9089acdfb13",
+  "count": 106,
   "news": [
-    "Leads list: a small icon left of “Reached” shows when an expert has the lead. Amber: an expert is working on it. Grey: you asked and nobody has taken it yet. Hover over it to see who.",
-    "Later On, Compare Quotes, templates, notes and the FLE menu move more smoothly.",
-    "Prices in $: a small $ next to prices in other currencies on any site. Hover over it for about how much that is in dollars. Turn it on in the FLE menu, under Switches.",
-    "The FLE menu is smaller: its switches open with one press.",
-    "From now on FLE updates from this page with one button."
+    "Press a date in a lead to see the trip on a calendar.",
+    "The PQ window warns about tight layovers, airport changes, long waits and mixed cabins.",
+    "The leads list numbers your leads for the month. A green icon means the expert is done and PQs still need a price.",
+    "Client time works again on Los Angeles and Idaho numbers.",
+    "From now on, FLE updates with one press."
   ]
 }

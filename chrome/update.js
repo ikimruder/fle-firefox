@@ -143,6 +143,20 @@
     session.set('fle-waiting', null);
     panel('good', `FLE ${shown(latest.version)} is on`, p('Refresh the CRM and the other tabs you have open, and you’re set.'));
   }
+  // Opened by "Update now" in the CRM (or the bar's "Get it"): ".../chrome/#now". It does it by itself when the
+  // browser already lets this page save in the FLE folder ("Allow on every visit"); else it needs one press.
+  const byItself = location.hash === '#now';
+  const tellFle = (what) => document.dispatchEvent(new Event(`flx-update-${what}`)); // FLE 1.6.2+ (fle-update-page.js)
+  let restarting = false;
+  async function folderState() {
+    const dir = await remembered.get();
+    if (!dir || !dir.queryPermission) return 'none';
+    const state = await dir.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
+    return state === 'granted' && !(await fleIn(dir)) ? 'none' : state;
+  }
+  function pressOnce(title) {
+    panel('', title || 'Press Update FLE', p('Chrome then asks if this page may edit your FLE folder. Allow it, and choose ', say('Allow on every visit'), ' when it offers that. After that, FLE updates with one press in the CRM.'));
+  }
   function askRestart() {
     return new Promise((yes) => {
       const timer = setTimeout(() => yes('failed'), 4000);
@@ -184,7 +198,14 @@
     try {
       let dir = install ? null : await remembered.get();
       if (dir) {
-        const allowed = await dir.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
+        const ask = () => dir.requestPermission({ mode: 'readwrite' }).catch((e) => (e && e.name === 'SecurityError' ? 'prompt' : 'denied'));
+        let allowed = await ask();
+        // Chrome can ask in two steps (see the files, then save in them), or its question was closed: not a no.
+        if (allowed === 'prompt') allowed = await ask();
+        if (allowed === 'prompt') {
+          pressOnce('Press Update FLE once more');
+          return;
+        }
         if (allowed !== 'granted' || !(await fleIn(dir))) { // said no, or the folder moved: choose it again
           await remembered.clear();
           dir = null;
@@ -218,6 +239,7 @@
         const answer = await askRestart();
         if (answer === 'restarting') {
           session.set('fle-waiting', 'auto');
+          restarting = true;
           label.textContent = 'Restarting FLE…';
           setTimeout(() => location.reload(), 2500);
           return;
@@ -245,6 +267,7 @@
       busy = false;
       $('update').disabled = false;
       if (label.textContent === 'Updating…') label.textContent = 'Update FLE';
+      if (byItself && !restarting) tellFle('press'); // what it says is worth seeing
     }
   }
 
@@ -288,6 +311,8 @@
     } else if (waiting === 'install') {
       firstSteps('FLE', '');
     }
+    const folder = mine === latest.version ? '' : await folderState();
+    if (folder === 'prompt' && !waiting) pressOnce();
     getFiles().catch(() => null); // ready by the time the folder is chosen
     $('update').addEventListener('click', () => go(false));
     $('install').addEventListener('click', () => go(true));
@@ -295,6 +320,10 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && !busy && session.get('fle-waiting')) location.reload();
     });
+    if (!byItself) return;
+    if (mine === latest.version) tellFle('done');
+    else if (mine && !waiting && folder === 'granted') go(false);
+    else tellFle('press');
   }
   start().catch(() => panel('bad', 'This page didn’t load', p('Refresh it. If it stays like this, tell Evan.')));
 })();
