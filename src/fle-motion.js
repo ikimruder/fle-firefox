@@ -77,6 +77,11 @@
     }
     return added;
   }
+  // A filter over rows: what stays slides together, what comes back fades in. rows(): Map of key → row (all).
+  function filter(rows, change) {
+    const seen = () => new Map([...rows()].filter(([, el]) => el.getClientRects().length));
+    for (const el of flip(seen, change)) play(el, [{ opacity: 0 }, { opacity: 1 }]);
+  }
   function slide(el, dy) {
     return calm() ? null : play(el, [{ translate: `0 ${Math.round(dy)}px` }, { translate: '0 0' }]);
   }
@@ -124,5 +129,5 @@
     }, MS);
   }
 
-  globalThis.FlyMotion = Object.freeze({ EASE, MS, OUT_MS, calm, play, rise, stay, leave, flip, slide, grow, fold });
+  globalThis.FlyMotion = Object.freeze({ EASE, MS, OUT_MS, calm, play, rise, stay, leave, flip, filter, slide, grow, fold });
 })();

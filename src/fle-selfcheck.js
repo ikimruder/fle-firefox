@@ -9,7 +9,7 @@
   const host = location.hostname;
   const path = location.pathname;
   const EXPECT = [
-    [/^crm\.flyluxury\.com$/, null, ['templates', 'emails', 'contact-links', 'client-time', 'airport-hover', 'crm-extras', 'lead-calendar', 'leads-list', 'later-on', 'compare-quotes', 'trip-warn', 'pq-avail', 'pq-send']],
+    [/^crm\.flyluxury\.com$/, null, ['templates', 'emails', 'contact-links', 'ftq', 'client-time', 'airport-hover', 'crm-extras', 'lead-calendar', 'leads-list', 'later-on', 'follow-panel', 'remind-bar', 'compare-quotes', 'trip-warn', 'pq-avail', 'pq-send']],
     [/^(www\.)?kayak\.com$|^matrix\.itasoftware\.com$|^agentsearch\.vercel\.app$/, null, ['gds']],
     [/^www\.google\.com$/, /^\/travel\/flights/, ['gds']],
     [/^srw\.sabre\.com$/, null, ['sabre-send']],

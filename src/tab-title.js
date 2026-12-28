@@ -9,6 +9,7 @@
   const LEAD_PAGE = /^\/leads\/\d+\/?$/;
   const LEADS_LIST = /^\/leads\/?$/;
   const SECTIONS = {
+    'active-leads': 'Active leads',
     'pq-not-sent': 'PQ not sent',
     'pq-sent': 'PQ sent',
     'pq-sold': 'PQ sold',

@@ -89,7 +89,7 @@
     }
 
     const onList = () => /^\/leads\/?$/.test(root.location.pathname);
-    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale, .flx-expert, .flx-month');
+    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale, .flx-expert, .flx-month, .flx-follow, .flx-age, .flx-split');
     // FLE's own "Later On" list (saved leads) sits on this page too: the CRM-list tools below leave it alone.
     const inLater = (el) => Boolean(el && el.closest && el.closest('#fle-later-pane'));
 
@@ -226,7 +226,9 @@
           } catch (_error) {
             // kept for this page only
           }
-          refresh();
+          const M = root.FlyMotion;
+          if (M) M.filter(() => new Map(leadRows().map(({ row, id }) => [id, row])), refresh);
+          else refresh();
         });
       }
       // Same look as the CRM's Filter button next to it (size, font, colours, corners), copied from how
@@ -250,7 +252,16 @@
 
 
     // ---- Rows, columns, the view ----
-    const listView = () => new URLSearchParams(root.location.search).get('view') || 'pq-not-sent';
+    // Since 28 Dec 2026 the CRM has one "Active leads" page (?view=active-leads, or no view at all) instead of
+    // "PQ not sent" and "PQ sent": there, each lead's Status says which of the two it is.
+    const listView = () => new URLSearchParams(root.location.search).get('view') || 'active-leads';
+    const ACTIVE = 'active-leads';
+    const withPq = (row) => (listView() === ACTIVE ? /with pq/i.test(cellText(row, columnsOf(row).status)) : listView() === 'pq-sent');
+    const noPq = (row) => (listView() === ACTIVE ? /no pq/i.test(cellText(row, columnsOf(row).status)) : listView() === 'pq-not-sent');
+    const firstPage = () => {
+      const on = [...document.querySelectorAll('.pagination .page-item.active')].find((el) => el.getClientRects().length);
+      return !on || (on.textContent || '').trim() === '1';
+    };
     function leadRows() {
       const out = [];
       for (const row of document.querySelectorAll('tbody tr')) {
@@ -261,15 +272,17 @@
       }
       return out;
     }
+    // A column's name without the arrow the CRM puts there when the list is sorted by it ("Status ↑").
+    const headText = (h) => (h.textContent || '').replace(/[↑↓▲▼]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
     const columns = new WeakMap(); // table → { client, status, assigned }
     function columnsOf(row) {
       const table = row.closest('table');
       if (!table) return {};
-      const heads = [...table.querySelectorAll('thead th')].map((h) => (h.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase());
+      const heads = [...table.querySelectorAll('thead th')].map(headText);
       const key = heads.join('|');
       const known = columns.get(table);
       if (known && known.key === key) return known;
-      const found = { key, client: heads.indexOf('client'), status: heads.indexOf('status'), assigned: heads.indexOf('assigned on'), reached: heads.indexOf('reached') };
+      const found = { key, client: heads.indexOf('client'), status: heads.indexOf('status'), assigned: heads.indexOf('assigned on'), reached: heads.indexOf('reached'), calls: heads.indexOf('calls / pq'), profit: heads.indexOf('profit') };
       columns.set(table, found);
       return found;
     }
@@ -591,11 +604,14 @@
       return `${p.year}-${p.month}-${p.day}`;
     };
     let noPqWritten = '';
-    // The 🔥 leads on "PQ not sent" (the page you're looking at), for the menu's Today list.
+    // The 🔥 leads without a PQ (on the page you're looking at), for the menu's Today list. Leads without a PQ
+    // come first in the list, so a later page with none of them says nothing about the first.
     function saveNoPq(rows, infoOf, now) {
-      if (!store || listView() !== 'pq-not-sent' || !rows.length) return;
+      if (!store || ![ACTIVE, 'pq-not-sent'].includes(listView()) || !rows.length) return;
+      const open = rows.filter(({ row }) => noPq(row));
+      if (!open.length && !firstPage()) return;
       const items = [];
-      for (const { row, id } of rows) {
+      for (const { row, id } of open) {
         const info = infoOf.get(row);
         if (!info || !info.hot) continue;
         items.push({ id, name: cellText(row, columnsOf(row).client).slice(0, 60), when: info.dateText, route: info.route, days: info.days });
@@ -650,14 +666,16 @@
         });
       }).catch(() => null);
     }
-    function staleMarks(rows, now) {
-      const onSent = listView() === 'pq-sent';
-      if (onSent) fetchSaved(rows.map((r) => r.id));
+    // inColumn: the Follow-up column says it (below), so no tag under the status. Returns Map(lead → why).
+    function staleMarks(rows, now, inColumn) {
+      const why = new Map();
+      const sent = new Set(rows.filter(({ row }) => withPq(row)).map(({ id }) => id));
+      if (sent.size) fetchSaved([...sent]);
       const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
       for (const { row, id } of rows) {
         let mark = row.querySelector(`.${STALE}`);
         let title = '';
-        if (onSent && saved.follow.has(id) && saved.pqDate.has(id) && !saved.follow.get(id)) {
+        if (sent.has(id) && saved.follow.has(id) && saved.pqDate.has(id) && !saved.follow.get(id)) {
           const cols = columnsOf(row);
           const pq = isoDayNumber(saved.pqDate.get(id));
           const from = pq !== null ? pq : assignedDayNumber(cellText(row, cols.assigned));
@@ -670,7 +688,8 @@
               : `Assigned ${age} days ago and no follow-up date set (open the lead once so FLE sees the PQ's date)`;
           }
         }
-        const cell = title ? row.cells[columnsOf(row).status] || row.cells[row.cells.length - 1] : null;
+        if (title) why.set(id, title);
+        const cell = title && !inColumn ? row.cells[columnsOf(row).status] || row.cells[row.cells.length - 1] : null;
         if (!cell) {
           if (mark) mark.remove();
           continue;
@@ -695,6 +714,146 @@
         if (mark.title !== title) mark.title = title;
         if (mark.parentElement !== cell) cell.append(mark);
       }
+      return why;
+    }
+
+    // ---- "Active leads extras" (a switch in the menu; off = the CRM's own list) ----
+    const extras = () => !root.FlFeatures || root.FlFeatures.on('leadsExtras');
+    const NO_PROFIT = 'data-flx-no-profit';
+    const FOLLOW_ON = 'data-flx-follow-on';
+    const ZERO_PQ = 'data-flx-zero-pq';
+    const SPLIT = 'flx-split';
+    const AGE = 'flx-age';
+    const FOLLOW = 'flx-follow';
+    function plainList() {
+      for (const name of [NO_PROFIT, FOLLOW_ON, ZERO_PQ, 'data-flx-profit', 'data-flx-follow-cell']) {
+        for (const el of document.querySelectorAll(`[${name}]`)) el.removeAttribute(name);
+      }
+      for (const el of document.querySelectorAll(`.${SPLIT}, .${AGE}, .${FOLLOW}`)) el.remove();
+    }
+    // Profit only where something was sold; on Active leads its place goes to Follow-up. No PQ yet = a red 0.
+    function tidyColumns(rows) {
+      const sold = /^pq-sold/.test(listView());
+      const active = listView() === ACTIVE;
+      for (const table of new Set(rows.map(({ row }) => row.closest('table')).filter(Boolean))) {
+        table.toggleAttribute(NO_PROFIT, !sold && !active);
+        table.toggleAttribute(FOLLOW_ON, active);
+        for (const th of table.querySelectorAll('thead th')) th.toggleAttribute('data-flx-profit', headText(th) === 'profit');
+      }
+      for (const { row } of rows) {
+        const cell = row.cells[columnsOf(row).calls];
+        // the count is the CRM's own text next to the clipboard, after the call button
+        const count = cell && [...cell.querySelectorAll('svg')].map((svg) => svg.parentElement).find((el) => !el.closest('a, button'));
+        if (count) count.toggleAttribute(ZERO_PQ, /^0?$/.test((count.textContent || '').trim()));
+      }
+    }
+    // The reminder on Later On (it can have a time), else the plain follow-up date.
+    function reminderOn(id) {
+      const later = root.FleLaterOn && root.FleLaterOn.reminderOf ? root.FleLaterOn.reminderOf(id) : null;
+      return later && later.item && later.date ? later.item : { reminderDate: saved.follow.get(id) || '' };
+    }
+    function zoneIn(row) {
+      try {
+        const tel = row.querySelector('a[href^="tel:"]');
+        return (tel && root.FlyClientTime && root.FlyClientTime.lookup(tel.getAttribute('href')).zone) || '';
+      } catch (_error) {
+        return '';
+      }
+    }
+    // The Follow-up column: when it is, on your clock; pressing it opens the panel (follow-panel.js).
+    function followCells(rows, stale, now) {
+      const RT = root.FlyRemindTime;
+      if (!RT) return;
+      for (const { row, id } of rows) {
+        const cell = row.cells[columnsOf(row).profit];
+        let mark = row.querySelector(`.${FOLLOW}`);
+        if (!cell || listView() !== ACTIVE) {
+          if (mark) mark.remove();
+          if (cell) cell.removeAttribute('data-flx-follow-cell');
+          continue;
+        }
+        if (!mark) {
+          mark = document.createElement('button');
+          mark.type = 'button';
+          mark.className = FOLLOW;
+          mark.append(document.createElement('b'), document.createElement('span'));
+          mark.setAttribute('aria-haspopup', 'dialog');
+          mark.addEventListener('click', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const line = event.currentTarget.closest('tr');
+            if (root.FlyFollowPanel) root.FlyFollowPanel.open({ id: event.currentTarget.dataset.lead, name: cellText(line, columnsOf(line).client), zone: zoneIn(line), anchor: event.currentTarget });
+          });
+        }
+        const item = reminderOn(id);
+        const b = RT.brief(item, now.getTime());
+        const why = b.state === 'none' ? stale.get(id) : '';
+        const state = why ? 'missing' : b.state;
+        const text = why ? ['⏳ No follow-up', ''] : b.state === 'none' ? ['+ Set', ''] : [b.day, b.time];
+        const c = RT.clocks(item);
+        const title = why ? `${why}. Click to set one` : b.state === 'none' ? 'Set a follow-up' : [`${c.mine}${c.theirs ? ' for you' : ''}`, c.theirs && `${c.theirs} for the client (${c.zone})`, RT.noteOf(item)].filter(Boolean).join(' · ');
+        mark.dataset.lead = id;
+        if (mark.dataset.state !== state) mark.dataset.state = state;
+        const was = mark.textContent;
+        [...mark.children].forEach((el, i) => {
+          if (el.textContent !== text[i]) el.textContent = text[i];
+        });
+        if (was && mark.textContent !== was && !/\d (min|h)$/.test(text[1]) && root.FlyMotion) root.FlyMotion.rise(mark, 5);
+        if (mark.title !== title) mark.title = title;
+        if (mark.parentElement !== cell) cell.append(mark);
+        if (!cell.hasAttribute('data-flx-follow-cell')) cell.setAttribute('data-flx-follow-cell', '');
+      }
+    }
+    // How long a lead has been yours without a PQ, under its status ("2d without PQ"; amber from the second day).
+    function ages(rows, now) {
+      const today = dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate());
+      for (const { row } of rows) {
+        const cols = columnsOf(row);
+        const from = listView() === ACTIVE && noPq(row) ? assignedDayNumber(cellText(row, cols.assigned)) : null;
+        const days = from === null ? 0 : today - from;
+        const cell = days >= 1 ? row.cells[cols.status] : null;
+        let mark = row.querySelector(`.${AGE}`);
+        if (!cell) {
+          if (mark) mark.remove();
+          continue;
+        }
+        if (!mark) {
+          mark = document.createElement('span');
+          mark.className = AGE;
+        }
+        const text = `${days}d without PQ`;
+        if (mark.textContent !== text) mark.textContent = text;
+        mark.toggleAttribute('data-late', days >= 2);
+        if (mark.parentElement !== cell) cell.append(mark);
+      }
+    }
+    // A thin line with "With PQ" above the first lead that has one. Only while the list really is in those two
+    // groups (as the CRM sorts it): sorted by another column there's nothing to divide.
+    function splitLine(rows) {
+      const first = rows.length ? rows[0].row.closest('tbody') : null;
+      const mine = first ? rows.filter(({ row }) => row.parentElement === first) : [];
+      const kinds = mine.map(({ row }) => (withPq(row) ? 'with' : noPq(row) ? 'without' : '?'));
+      const turns = kinds.map((kind, i) => (i && kind !== kinds[i - 1] ? i : 0)).filter(Boolean);
+      const at = listView() === ACTIVE && turns.length === 1 && !kinds.includes('?') ? mine[turns[0]].row : null;
+      let line = document.querySelector(`tr.${SPLIT}`);
+      if (!at) {
+        if (line) line.remove();
+        return;
+      }
+      if (!line) {
+        line = document.createElement('tr');
+        line.className = SPLIT;
+        const cell = document.createElement('td');
+        const box = document.createElement('div');
+        box.append(document.createElement('span'));
+        cell.append(box);
+        line.append(cell);
+      }
+      const span = line.querySelector('span');
+      const text = kinds[turns[0]] === 'with' ? 'With PQ' : 'Without PQ';
+      if (span.textContent !== text) span.textContent = text;
+      if (line.firstElementChild.colSpan !== at.cells.length) line.firstElementChild.colSpan = at.cells.length;
+      if (line.nextElementSibling !== at) at.before(line);
     }
 
     function refresh() {
@@ -720,8 +879,16 @@
       }
       const rows = leadRows();
       callDots(rows, today);
-      staleMarks(rows, today);
+      const more = extras();
+      if (more) fetchSaved(rows.map(({ id }) => id));
+      const stale = staleMarks(rows, today, more && listView() === ACTIVE);
       expertMarks(rows, today);
+      if (more) {
+        tidyColumns(rows);
+        followCells(rows, stale, today);
+        ages(rows, today);
+        splitLine(rows);
+      } else plainList();
       monthNumbers(rows);
       saveNames(rows);
       saveNoPq(rows, infoOf, today);
@@ -756,7 +923,8 @@
       soon();
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     root.setInterval(refresh, 60000); // the 🔥 follows the date when the list stays open past midnight; dots follow the clock
-    root.addEventListener('flx-features', soon); // Client timezone switched on / off
+    root.addEventListener('flx-features', soon); // Client timezone, Active leads extras switched on / off
+    root.addEventListener('flx-later', soon); // a reminder's time came in or changed (fle-later-on.js)
     let lastPath = root.location.pathname;
     root.setInterval(() => {
       if (root.location.pathname !== lastPath) {

@@ -195,7 +195,7 @@
       const box = row.getBoundingClientRect();
       if (!box.height || box.bottom < 0 || box.top > window.innerHeight) continue;
       const table = row.closest('table');
-      if (!table || ![...table.querySelectorAll('thead th')].some((h) => /^\s*reached\s*$/i.test(h.textContent || ''))) continue;
+      if (!table || ![...table.querySelectorAll('thead th')].some((h) => /^\s*reached\s*[↑↓▲▼]?\s*$/i.test(h.textContent || ''))) continue;
       out.push(m[1]);
     }
     return out;
@@ -293,7 +293,7 @@
   function hasNewLead(known, month) {
     for (const table of document.querySelectorAll('table')) {
       if (table.closest('#fle-later-pane')) continue;
-      const at = [...table.querySelectorAll('thead th')].findIndex((h) => /^\s*assigned on\s*$/i.test(h.textContent || ''));
+      const at = [...table.querySelectorAll('thead th')].findIndex((h) => /^\s*assigned on\s*[↑↓▲▼]?\s*$/i.test(h.textContent || ''));
       if (at < 0) continue;
       for (const row of table.querySelectorAll('tbody tr')) {
         const link = row.querySelector('a[href^="/leads/"]');

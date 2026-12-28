@@ -112,6 +112,46 @@ chrome.storage.sync.get(FEATURES, (values) => {
   });
 })();
 
+// ---- Follow-ups in your own Google Calendar (calendar-sync.js): off until switched on, Google asks once ----
+(() => {
+  const box = document.getElementById('calFollow');
+  const note = document.getElementById('calNote');
+  const SAY = {
+    signin: 'Google wants you to allow it again: switch it off and on',
+    setup: 'Not ready yet. FLE keeps trying',
+    error: 'Couldn’t reach Google. FLE keeps trying',
+    cancelled: 'Not allowed in Google',
+    failed: 'Google didn’t answer. Please try again',
+    'other-account': 'Pick the account you use for FLE',
+    'not-ticked': 'Tick the calendar box on Google’s page',
+  };
+  const say = (text) => {
+    note.textContent = text || '';
+    note.hidden = !text;
+  };
+  const draw = (stored) => {
+    const cal = stored.flxCal || {};
+    const mine = stored.flxFleAccount && String(stored.flxFleAccount.email || '').toLowerCase() === cal.email;
+    box.checked = Boolean(cal.on && mine);
+    box.setAttribute('aria-checked', String(box.checked));
+    say(box.checked ? SAY[cal.state] : '');
+  };
+  const read = () => chrome.storage.local.get(['flxCal', 'flxFleAccount']).then(draw);
+  read();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes.flxCal || changes.flxFleAccount)) read();
+  });
+  box.addEventListener('change', () => {
+    const on = box.checked;
+    box.setAttribute('aria-checked', String(on));
+    say(on ? 'Allow it on Google’s page' : '');
+    chrome.runtime.sendMessage({ type: 'flx-calendar', on }, (reply) => {
+      void chrome.runtime.lastError;
+      read().then(() => { if (on && !(reply && reply.ok)) say(SAY[(reply && reply.reason) || 'failed'] || SAY.failed); });
+    });
+  });
+})();
+
 // ---- "Prices in $" (fle-usd.js): off until switched on, because it needs access to all sites ----
 (() => {
   const PLACE = { origins: ['https://*/*'] };

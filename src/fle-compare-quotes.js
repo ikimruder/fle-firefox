@@ -401,7 +401,10 @@ function refresh(){timer=null;
  const head=scope&&[...scope.querySelectorAll("h1,h2,h3,h4,h5,[role=heading]")].find(n=>clean(escText(n)).toLowerCase()==="price quotes");
  let b=document.getElementById(btnId);
  if(!head){b?.remove();document.getElementById(dlgId)?.remove();return;}
- if(!b){b=make("button","Compare Quotes");b.id=btnId;b.type="button";b.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;background:var(--flx-green-soft,#e8f5ee);color:var(--flx-green-text,#16835d);border-radius:6px;padding:4px 8px;min-height:28px;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;cursor:pointer;margin-inline-start:8px";b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();open(scope);});head.insertAdjacentElement("afterend",b);}
+ if(!b){b=make("button");b.id=btnId;b.type="button";b.className="flx-pill";
+  const NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");
+  for(const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"2","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"}))svg.setAttribute(k,v);
+  p.setAttribute("d","M4 5h6v14H4z M14 5h6v14h-6z");svg.append(p);b.append(svg,make("span","Compare quotes"));b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();open(scope);});head.insertAdjacentElement("afterend",b);}
 }
 function schedule(){if(!timer)timer=setTimeout(refresh,100)}
 new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});

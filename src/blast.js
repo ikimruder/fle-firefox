@@ -192,7 +192,12 @@
       more.addEventListener('click', () => {
         if (state.open.has(number)) state.open.delete(number);
         else state.open.add(number);
-        renderRows();
+        fresh = number;
+        const M = globalThis.FlyMotion; // fle-motion.js
+        const rows = () => new Map([...document.querySelectorAll('tr[data-number]')].map((row) => [row.dataset.number, row]));
+        if (M) M.flip(rows, renderRows);
+        else renderRows();
+        fresh = '';
       });
       const remove = element('button', { type: 'button', className: 'icon', title: 'Take out of the blast list' }, [icon(ICON_REMOVE)]);
       remove.setAttribute('aria-label', `Take ${name} out of the blast list`);
@@ -202,9 +207,12 @@
       stop.setAttribute('aria-label', row.stopped ? `Allow blasts to ${name} again` : `Never send ${name} a blast`);
       stop.addEventListener('click', () => (row.stopped ? allowAgain(row.addresses.filter((a) => B.noEmailHit(state.noEmail, [a]))) : neverEmail(row.addresses, { name, lead: number })));
       tr.append(element('td', {}, [box]), leadCell, to, subject, flags, element('td', {}, [element('div', { className: 'acts' }, [more, stop, remove])]));
+      tr.dataset.number = number;
       if (state.open.has(number) && row.filled && row.canSend) {
         tr.classList.add('open');
-        tbody.append(tr, detailRow(row));
+        const detail = detailRow(row);
+        if (fresh === number) detail.classList.add('fresh');
+        tbody.append(tr, detail);
       } else {
         tbody.append(tr);
       }
@@ -250,6 +258,7 @@
     $('noEmailInput').value = '';
   });
 
+  let fresh = ''; // the email opened just now (it comes in; redrawing the list doesn't replay it)
   function detailRow(row) {
     const number = row.entry.number;
     const edit = state.edits.get(number);

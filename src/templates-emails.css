@@ -5,10 +5,10 @@
 
 /* Minimized (saved): a dimmed one-line row, so it's clear it's done; click to open.
    Used by both tabs (Texts cards are .ecard.tcard). */
-.ecard:not(.open) { background: var(--preview); border-color: transparent; margin-bottom: 8px; transition: background .15s, border-color .15s; }
+.ecard:not(.open) { background: var(--preview); border-color: transparent; margin-bottom: 8px; transition: background .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1); }
 .ecard:not(.open):hover, .ecard:not(.open):focus-within { background: var(--card); border-color: var(--line); }
 .eclosed { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 18px; cursor: pointer; border-radius: 12px; }
-.eclosed .sum, .eclosed svg { opacity: .55; transition: opacity .15s; }
+.eclosed .sum, .eclosed svg { opacity: .55; transition: opacity .2s cubic-bezier(.16,1,.3,1); }
 .eclosed:hover .sum, .eclosed:hover svg, .eclosed:focus-visible .sum, .eclosed:focus-visible svg { opacity: 1; }
 .eclosed:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .eclosed .sum { flex: 1; min-width: 0; }

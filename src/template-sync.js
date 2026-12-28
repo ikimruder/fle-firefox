@@ -30,10 +30,11 @@ const TEMPLATE_SYNC = (() => {
   ];
   const KINDS = [TEXT, EMAIL];
   // One storage value holding many items, merged item by item. Keys: l:<lead id> (Later On).
-  // n:<email> ("Do not email", blast-core.js).
+  // n:<email> ("Do not email", blast-core.js), q:<lead id> (FTQ).
   const LATER = { area: 'local', key: 'fleLaterOnV1', tag: 'l', id: /^\d{4,12}$/, mirror: 'fleSentFollowOn:' };
   const NO_EMAIL = { area: 'local', key: 'flxNoEmail', tag: 'n', id: /^[^\s@]{1,80}@[^\s@]{3,120}$/ };
-  const MAPS = [LATER, NO_EMAIL];
+  const FTQ = { area: 'local', key: 'flxFtq', tag: 'q', id: /^\d{4,12}$/ }; // first time call question asked (ftq.js)
+  const MAPS = [LATER, NO_EMAIL, FTQ];
   const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 
   const store = (area) => chrome.storage[area];

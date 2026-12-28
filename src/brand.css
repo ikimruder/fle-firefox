@@ -150,7 +150,7 @@
   float: right; display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; margin: 0 0 0 8px; padding: 0; border-radius: 5px;
   color: #1a9af0 !important; text-decoration: none !important; cursor: pointer;
-  transition: background .12s, color .12s;
+  transition: background .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1);
 }
 .flx-fc-button svg { width: 16px; height: 16px; display: block; }
 /* Just the globe: the logo's mark, without the FlightConnections name beside it. */

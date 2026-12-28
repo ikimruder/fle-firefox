@@ -4,7 +4,7 @@
 }
 .flx-blast-tick input {
   appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 4px; cursor: pointer;
-  border: 1.5px solid #9fb8ae; background: transparent; transition: background .12s, border-color .12s;
+  border: 1.5px solid #9fb8ae; background: transparent; transition: background .2s cubic-bezier(.16,1,.3,1), border-color .2s cubic-bezier(.16,1,.3,1);
 }
 .flx-blast-tick input:hover { border-color: #2e6b55; }
 .flx-blast-tick input:checked { background: #2e6b55; border-color: #2e6b55; }

@@ -44,7 +44,12 @@
     #${ID} button { all: unset; cursor: pointer; padding: 7px 14px; border-radius: 7px; font-weight: 600; background: var(--flx-surface,#fff); color: var(--flx-green-text,#003223); white-space: nowrap; }
     #${ID} button[disabled] { opacity: .6; cursor: default; }
     #${ID}.update button.go { background: #2e6b55; color: #fff; }
-    #${ID} button.x { padding: 4px 8px; background: transparent; color: inherit; opacity: .7; font-weight: 400; }`;
+    #${ID} button.x { padding: 4px 8px; background: transparent; color: inherit; opacity: .7; font-weight: 400; }
+    @keyframes flx-bar-in { from { opacity: 0; translate: 0 -8px; } }
+    #${ID} { animation: flx-bar-in .2s cubic-bezier(.16, 1, .3, 1); }
+    #${ID} button { transition: scale .2s cubic-bezier(.16, 1, .3, 1); }
+    #${ID} button:active:not([disabled]) { scale: .97; }
+    @media (prefers-reduced-motion: reduce) { #${ID}, #${ID} button { animation: none; transition: none; } }`;
 
   const dismissed = () => {
     try {

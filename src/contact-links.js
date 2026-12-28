@@ -315,11 +315,28 @@
       if (element.style.getPropertyValue(property) !== value) element.style.setProperty(property, value);
     }
 
+    // Where <body>'s own top left corner is on screen (what absolute places count from).
+    function origin() {
+      const body = documentObject.body;
+      if (root.getComputedStyle(body).position === 'static') return { originLeft: -root.scrollX, originTop: -root.scrollY };
+      const bodyRect = body.getBoundingClientRect();
+      return { originLeft: bodyRect.left + body.clientLeft, originTop: bodyRect.top + body.clientTop };
+    }
+
+    // The FTQ circle, right after the client's name (ftq.js).
+    function placeFtq(name) {
+      if (!root.FlyFtq) return;
+      const { originLeft, originTop } = origin();
+      root.FlyFtq.place(name ? { left: name.rect.right + 12 - originLeft, top: name.rect.top + name.rect.height / 2 - originTop } : null);
+    }
+
     function placeActions() {
       placeFrame = null;
       const phone = LEAD_PATH.test(root.location.pathname) ? topmost('tel:') : null;
       if (!phone) {
         removeActions();
+        const mail = LEAD_PATH.test(root.location.pathname) ? topmost('mailto:') : null;
+        placeFtq(mail ? findName(root, mail, 40) : null);
         return;
       }
       const email = topmost('mailto:');
@@ -366,17 +383,7 @@
       const extra = callLeft - (left + size) - ICON_GAP_PX; // extra space after the template icon
       const textColumn = callLeft + size + ICON_GAP_PX;
 
-      const body = documentObject.body;
-      let originLeft;
-      let originTop;
-      if (root.getComputedStyle(body).position === 'static') {
-        originLeft = -root.scrollX;
-        originTop = -root.scrollY;
-      } else {
-        const bodyRect = body.getBoundingClientRect();
-        originLeft = bodyRect.left + body.clientLeft;
-        originTop = bodyRect.top + body.clientTop;
-      }
+      const { originLeft, originTop } = origin();
       setStyle(row, 'left', px(left - originLeft));
       setStyle(row, 'top', px(phoneRect.top + phoneRect.height / 2 - size / 2 - originTop));
       setStyle(row, 'gap', px(ICON_GAP_PX));
@@ -391,6 +398,7 @@
       // The client's name (also used by text templates).
       const name = email ? findName(root, email, 40) : findName(root, phone, 70);
       if (row.getAttribute('data-name') !== (name ? name.text : '')) row.setAttribute('data-name', name ? name.text : '');
+      placeFtq(name);
 
       // Speaker: on the name's row, in the same column as the Text icon (under the envelope).
       if (root.FlFeatures && !root.FlFeatures.on('readAloud')) {
@@ -638,6 +646,7 @@
     root.addEventListener('popstate', scheduleScan);
     root.setInterval(scheduleScan, 1000); // client-side navigation between leads
     root.addEventListener('flx-features', scheduleScan); // switched on/off in the menu
+    root.addEventListener('flx-ftq', scheduleScan); // ftq.js is ready
     scan();
     return { scan };
   }

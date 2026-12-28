@@ -13,8 +13,10 @@
     return !Number.isNaN(+d)&&d.toISOString().slice(0,10)===date&&date<=today;
   }
   function make(tag,text) {const e=document.createElement(tag);if(text)e.textContent=text;return e;}
-  const clean=s=>s.replace(/\s+/g," ").trim().toLowerCase();
-  function view() {return /^\/leads\/?$/.test(location.pathname)&&new URLSearchParams(location.search).get("view")==="pq-sent";}
+  const clean=s=>s.replace(/[↑↓▲▼]/g," ").replace(/\s+/g," ").trim().toLowerCase(); // "Status ↑": sorted by it
+  // "Follow up today": on Active leads (since 28 Dec 2026 the CRM's one page for leads with and without a PQ;
+  // before that, on "PQ sent").
+  function view() {return /^\/leads\/?$/.test(location.pathname)&&["active-leads","pq-sent"].includes(new URLSearchParams(location.search).get("view")||"active-leads");}
   function schedule(){if(!timer)timer=setTimeout(()=>{timer=null;draw();},90);}
   function rowId(tr) {
     for(const a of tr.querySelectorAll("a[href]")){
@@ -51,91 +53,47 @@
     lookup([id]);
     if(!wrap){
       wrap=make("span");wrap.id="fle-sent-follow-editor";wrap.dataset.lead=id;
-      wrap.style.cssText="display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px";
-      const b=make("button");b.type="button";b.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;background:var(--flx-green-soft,#e8f5ee);color:var(--flx-green-text,#16835d);border-radius:6px;padding:4px 8px;min-height:28px;font-size:12px;line-height:18px;font-weight:600;white-space:nowrap;cursor:pointer";
-      b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls","fle-lead-date-input");
-      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-      for(const [k,v] of Object.entries({width:"13",height:"13",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","aria-hidden":"true"}))svg.setAttribute(k,v);
-      const p=document.createElementNS("http://www.w3.org/2000/svg","path");
-      p.setAttribute("d","M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4");svg.append(p);
-      const label=make("span","Set follow-up date");b.append(svg,label);b.title="The lead also goes on Later On, with this date as its Reminder date. Add a time to get a pop-up reminder then.";
-      const box=make("span");box.id="fle-lead-when";box.style.cssText="display:none;align-items:center;gap:4px";
-      const input=make("input");input.id="fle-lead-date-input";input.type="date";
-      input.setAttribute("aria-label","Follow-up date");
-      input.style.cssText="padding:4px 6px;border:1px solid var(--flx-line,#b9cbc0);border-radius:4px;font:inherit";
-      const time=make("input");time.id="fle-lead-time-input";time.type="time";time.step=300;
-      time.setAttribute("aria-label","Follow-up time");time.title="FLE pops up a reminder then (empty: no pop-up).";
-      time.style.cssText=input.style.cssText;
-      // [ My time | Client time ] (when the client's time zone is known) and what you picked, on both clocks.
-      const modeSlot=make("span");modeSlot.id="fle-lead-mode";
-      const note=make("small");note.id="fle-lead-when-note";note.style.cssText="margin-inline-start:6px;color:var(--flx-muted,#6b7a88);white-space:nowrap";
-      box.append(input,time,modeSlot,note);
+      const b=make("button");b.type="button";b.className="flx-pill";
+      b.setAttribute("aria-haspopup","dialog");b.setAttribute("aria-expanded","false");
+      b.append(icon("M4 5h16v15H4z M4 9.500h16 M8 3v4 M16 3v4"),make("span","Set follow-up"));
+      // The panel (follow-panel.js): day, time, whose clock, what about. Save puts the lead on Later On too.
       b.addEventListener("click",e=>{
         e.preventDefault();e.stopPropagation();
-        const show=box.style.display==="none";
-        box.style.display=show?"inline-flex":"none";b.setAttribute("aria-expanded",String(show));if(show)input.focus();
+        globalThis.FlyFollowPanel?.open({id,name:nameHere(),zone:zone(),anchor:b});
       });
-      // Saves the date (lead page) and the reminder (Later On, fle-later-on.js); extra: {time} and/or the client's zone.
-      const save=async(value,extra)=>{
-        try {
-          if(value)await chrome.storage.local.set({[PREFIX+id]:value});
-          else await chrome.storage.local.remove(PREFIX+id);
-          dates.set(id,value);schedule();
-          // …and the lead goes on Later On with this date as its Reminder date (fle-later-on.js).
-          if(globalThis.FleLaterOn)await globalThis.FleLaterOn.followUpDate(id,value,{mode:modeOf(id),...extra,...(zone()?{zone:zone()}:{})});
-          delete wrap.dataset.mode;
-        }catch{window.alert("Follow-up date could not be saved.");}
-      };
-      wrap.flxSave=save;
-      if(globalThis.FleLaterOn?.watchDate) globalThis.FleLaterOn.watchDate(input,value=>save(value,{}));
-      else input.addEventListener("change",()=>save(input.value,{}));
-      time.addEventListener("change",()=>{
-        // a time with no date: today, on the clock it's on
-        if(time.value&&!input.value)input.value=modeOf(id)==="client"&&zone()?globalThis.FlyRemindTime.wall(Date.now(),zone()).date:day();
-        save(input.value,{time:time.value});
-      });
-      input.addEventListener("blur",schedule);time.addEventListener("blur",schedule);
-      wrap.append(b,box);anchor.insertAdjacentElement("afterend",wrap);
+      wrap.append(b);anchor.insertAdjacentElement("afterend",wrap);
     }
-    const value=dates.get(id)||"", input=byId("fle-lead-date-input"), time=byId("fle-lead-time-input"), label=wrap.querySelector("button span");
-    const reminder=globalThis.FleLaterOn&&globalThis.FleLaterOn.reminderOf?globalThis.FleLaterOn.reminderOf(id):null;
-    const at=value&&reminder&&reminder.date===value?reminder.time:"";
-    if(document.activeElement!==input&&input.value!==value) input.value=value;
-    if(document.activeElement!==time&&time.value!==at) time.value=at;
-    const RT=globalThis.FlyRemindTime, z=zone(), mode=modeOf(id);
-    // My time / Client time: shown once the client's time zone is known (from the phone number).
-    const slot=byId("fle-lead-mode"), key=z?z+"|"+mode:"";
-    if(slot.dataset.key!==key){
-      slot.dataset.key=key;
-      slot.replaceChildren();
-      const toggle=z&&globalThis.FleLaterOn&&globalThis.FleLaterOn.modeToggle?globalThis.FleLaterOn.modeToggle(z,()=>modeOf(id),(m)=>{
-        if(input.value) void wrap.flxSave(input.value,{time:time.value,mode:m});
-        else { wrap.dataset.mode=m; schedule(); }
-      }):null;
-      if(toggle) slot.append(toggle);
+    const RT=globalThis.FlyRemindTime, b=wrap.querySelector("button"), label=wrap.querySelector("button span");
+    const item=itemOf(id), at=RT?RT.brief(item):{state:"none"}, c=RT?RT.clocks(item):{};
+    const text=at.state==="none"?"Set follow-up":at.state==="late"?"Follow-up overdue "+at.time:"Follow-up "+[at.day==="Today"||at.day==="Tomorrow"?at.day.toLowerCase():at.day,at.time].filter(Boolean).join(", ");
+    const title=at.state==="none"?"Pick a day and time. The lead goes on Later On, and FLE reminds you."
+      :[c.mine+(c.theirs?" for you":""),c.theirs&&c.theirs+" for the client ("+c.zone+")",RT.noteOf(item)].filter(Boolean).join(" \u00B7 ")+". On Later On. Click to change.";
+    if(b.dataset.state!==at.state){
+      b.dataset.state=at.state;
+      b.querySelector("path").setAttribute("d",at.state==="none"||at.state==="late"?"M4 5h16v15H4z M4 9.500h16 M8 3v4 M16 3v4":"M5 12.500l4.500 4.500L19 7.500");
     }
-    const shown={reminderDate:value,reminderTime:at,reminderIn:mode,clientZone:z};
-    const line=RT&&value?RT.confirmLine(shown):"";
-    const note=byId("fle-lead-when-note");
-    if(note.textContent!==line) note.textContent=line;
-    const abbr=RT&&value&&at&&mode==="client"&&z?" "+RT.zoneAbbr(z,RT.dueAt(shown)):"";
-    const title=value?"Follow up: "+value+(at?" · "+RT.label(at)+abbr:""):"Set follow-up date";
-    if(label.textContent!==title)label.textContent=title;
+    if(label.textContent!==text){
+      const M=globalThis.FlyMotion,set=wrap.dataset.shown;wrap.dataset.shown="1";label.textContent=text;
+      if(M&&set&&at.state!=="late")M.rise(label,4); // only after you set or clear it, never on its own
+    }
+    wrap.dataset.shown="1";
+    if(b.title!==title)b.title=title;
   }
-  const btnOf=(wrap)=>wrap.querySelector("button");
+  function icon(d){
+    const NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");
+    for(const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"2","stroke-linecap":"round","stroke-linejoin":"round","aria-hidden":"true"}))svg.setAttribute(k,v);
+    p.setAttribute("d",d);svg.append(p);return svg;
+  }
+  // The reminder on Later On (it can have a time), else the plain follow-up date.
+  function itemOf(id){
+    const r=globalThis.FleLaterOn&&globalThis.FleLaterOn.reminderOf?globalThis.FleLaterOn.reminderOf(id):null;
+    return r&&r.item&&r.date?r.item:{reminderDate:dates.get(id)||""};
+  }
+  const nameHere=()=>document.querySelector("[data-flx-phone-actions][data-name]")?.getAttribute("data-name")||"";
   // The client's time zone from the lead's phone number (client-time.js).
   function zone(){
     const tel=[...document.querySelectorAll('[data-flx-contact^="tel:"]')].find(el=>el.getClientRects().length)?.getAttribute("data-flx-contact");
     try{const z=tel&&globalThis.FlyClientTime?.lookup(tel).zone;return z&&globalThis.FlyRemindTime?.validZone(z)?z:"";}catch{return "";}
-  }
-  // Whose clock this lead's follow-up is on: picked here before a date, else the reminder's own, else (new)
-  // the client's when their time zone is known.
-  function modeOf(id){
-    const wrap=byId("fle-sent-follow-editor"), z=zone();
-    if(wrap&&wrap.dataset.mode) return wrap.dataset.mode==="client"&&z?"client":"me";
-    const r=globalThis.FleLaterOn&&globalThis.FleLaterOn.reminderOf?globalThis.FleLaterOn.reminderOf(id):null;
-    const m=r&&r.item?globalThis.FleLaterOn.withMode(r.item).reminderIn:(z?"client":"");
-    return m==="client"&&(z||(r&&r.zone))?"client":"me";
   }
   // Due on PQ sent's "Follow up today": on the reminder's own clock when it's on Later On.
   function dueFor(id,today){
@@ -168,7 +126,10 @@
       toolbar.style.cssText="display:inline-flex;align-items:center;gap:6px;margin:0 4px";
       const b=make("button","Follow up today");b.id="fle-sent-due-toggle";b.type="button";
       b.style.cssText="border:1px solid var(--flx-line,#cbd8d1);background:var(--flx-green-soft,#eff7f1);color:var(--flx-green-text,#255342);border-radius:6px;padding:6px 9px;font:inherit";
-      b.addEventListener("click",e=>{e.stopPropagation();active=!active;draw();});toolbar.append(b);
+      b.addEventListener("click",e=>{e.stopPropagation();active=!active;
+        const M=globalThis.FlyMotion,t=tableInfo()?.t;
+        if(M&&t)M.filter(()=>new Map([...t.querySelectorAll("tbody tr")].map(tr=>[rowId(tr),tr]).filter(x=>x[0])),draw);else draw();
+      });toolbar.append(b);
       const n=make("small");n.id="fle-sent-due-note";n.setAttribute("role","status");n.style.whiteSpace="nowrap";
       toolbar.append(n);toolbarAnchor.insertAdjacentElement("beforebegin",toolbar);
     }
@@ -193,6 +154,7 @@
   });
   new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
   window.addEventListener("popstate",schedule);
+  window.addEventListener("flx-later",schedule); // fle-later-on.js: the reminder came in or changed
   setInterval(schedule,1400);
   schedule();
 })();

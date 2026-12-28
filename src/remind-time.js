@@ -147,7 +147,54 @@
       return '';
     }
   }
-  const api = Object.freeze({ CAIRO, CLIENT_PICKS, isDay, isTime, wall, moment, nextDay, label, validZone, zoneOf, inClientTime, zoneAbbr, place, shortDay, dueAt, startsAt, status, isDueNow, sortKey, myTime, otherClock, confirmLine, fromClient, clientText });
+  // "Tue, Dec 29"
+  function weekDay(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+  const dayDiff = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+  // How long ago: "5 min", "3 h", "2 days".
+  function ago(ms) {
+    const min = Math.max(1, Math.round(ms / 60000));
+    if (min < 60) return `${min} min`;
+    if (min < 24 * 60) return `${Math.floor(min / 60)} h`;
+    const days = Math.floor(min / (24 * 60));
+    return `${days} day${days === 1 ? '' : 's'}`;
+  }
+  // 1.7: a reminder in two short words, on your clock, for the leads list and the lead page's button:
+  // { state: 'none' | 'later' | 'today' | 'late', day: 'Today' | 'Tomorrow' | 'Jan 5' | 'Overdue', time: '10:00 PM' | '3 h' | '' }
+  function brief(item, now = Date.now()) {
+    if (!item || !isDay(item.reminderDate)) return { state: 'none', day: '', time: '' };
+    const at = dueAt(item);
+    const today = wall(now, at === null ? zoneOf(item) : CAIRO).date;
+    const day = at === null ? item.reminderDate : wall(at).date;
+    if (status(item, now).order === 0) {
+      const days = dayDiff(day, today);
+      return { state: 'late', day: 'Overdue', time: at === null ? `${days} day${days === 1 ? '' : 's'}` : ago(now - at) };
+    }
+    const time = at === null ? '' : label(wall(at).time);
+    if (day === today) return { state: 'today', day: 'Today', time };
+    return { state: 'later', day: day === nextDay(today) ? 'Tomorrow' : shortDay(day), time };
+  }
+  // When it is on both clocks: { mine: 'Tue, Dec 29, 10:00 PM', theirs: '3:00 PM', zone: 'New York' }
+  // (theirs only when the client's time zone is known; with its day when that's another day than yours).
+  function clocks(item) {
+    if (!item || !isDay(item.reminderDate)) return { mine: '', theirs: '', zone: '' };
+    const at = dueAt(item);
+    if (at === null) return { mine: weekDay(item.reminderDate), theirs: '', zone: '' };
+    const w = wall(at);
+    if (!validZone(item.clientZone)) return { mine: `${weekDay(w.date)}, ${label(w.time)}`, theirs: '', zone: '' };
+    const c = wall(at, item.clientZone);
+    return { mine: `${weekDay(w.date)}, ${label(w.time)}`, theirs: `${c.date !== w.date ? `${shortDay(c.date)}, ` : ''}${label(c.time)}`, zone: place(item.clientZone) };
+  }
+  const NOTE_MAX = 120;
+  const noteOf = (item) => String((item && item.reminderNote) || '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+  // The first name to call them by, or '' ("Lead 123", no name).
+  function firstName(name) {
+    const word = String(name || '').trim().split(/\s+/)[0] || '';
+    return /^lead$/i.test(word) || !/\p{L}/u.test(word) ? '' : word.charAt(0).toUpperCase() + word.slice(1, 20);
+  }
+  const api = Object.freeze({ weekDay, ago, brief, clocks, NOTE_MAX, noteOf, firstName, CAIRO, CLIENT_PICKS, isDay, isTime, wall, moment, nextDay, label, validZone, zoneOf, inClientTime, zoneAbbr, place, shortDay, dueAt, startsAt, status, isDueNow, sortKey, myTime, otherClock, confirmLine, fromClient, clientText });
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   root.FlyRemindTime = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

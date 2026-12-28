@@ -73,3 +73,38 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
 .flx-month-head { pointer-events: auto; cursor: default; color: var(--flx-green-text, #1f6b4e); }
 .flx-month-head small { display: block; font-size: 9px; line-height: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--flx-month-number, #7e8299); }
 .flx-month-head b { display: block; font-size: 13px; line-height: 15px; font-weight: 700; }
+
+/* ---- "Active leads extras" (leads-list.js; a switch in the menu) ---- */
+/* Profit only on "PQ sold" and "PQ sold and closed"; a lead without any PQ shows its 0 in red */
+table[data-flx-no-profit] td[data-label="Profit"], table[data-flx-no-profit] th[data-flx-profit] { display: none; }
+[data-flx-zero-pq], [data-flx-zero-pq] svg { color: var(--flx-pq-zero, #d93025) !important; }
+[data-flx-zero-pq] { font-weight: 700; }
+/* On Active leads the Follow-up column stands in Profit's place (the CRM's own text stays in the cell, unseen) */
+table[data-flx-follow-on] th[data-flx-profit] { pointer-events: none; }
+table[data-flx-follow-on] th[data-flx-profit] > * { display: none !important; }
+table[data-flx-follow-on] th[data-flx-profit]::after { content: "Follow-up"; }
+td[data-flx-follow-cell] { font-size: 0 !important; white-space: nowrap; }
+.flx-follow { box-sizing: border-box; display: inline-flex; flex-direction: column; align-items: center; min-width: 58px; margin: 0; padding: 5px 9px; border: 0; border-radius: 8px; background: none; color: var(--flx-follow, #4b5563); font-weight: 500; font-family: inherit; font-size: 12.5px; line-height: 16px; cursor: pointer; transition: background-color .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1); }
+.flx-follow b { font-weight: 600; }
+.flx-follow span:empty { display: none; }
+.flx-follow:hover, .flx-follow[aria-expanded="true"] { background: var(--flx-soft, #eef2f0); }
+.flx-follow:focus-visible { outline: 2px solid #5dcaa5; outline-offset: 1px; }
+.flx-follow[data-state="none"] { color: var(--flx-follow-none, #a1a5b7); }
+.flx-follow[data-state="none"]:hover, tr:hover .flx-follow[data-state="none"] { color: var(--flx-green-text, #1f6b4e); }
+.flx-follow[data-state="missing"] { background: var(--flx-amber-soft, #fef3e0); color: var(--flx-amber-text, #a15c00); font-size: 11.5px; }
+.flx-follow[data-state="today"] { background: var(--flx-green-soft, #e3f5ec); color: var(--flx-green-text, #1f6b4e); }
+.flx-follow[data-state="late"] { background: var(--flx-red-soft, #fdeceb); color: var(--flx-red-text, #b3261e); }
+.flx-follow[data-state="missing"]:hover, .flx-follow[data-state="today"]:hover, .flx-follow[data-state="late"]:hover { filter: brightness(.96); }
+/* "2d without PQ" under the status */
+.flx-age { display: block; margin-top: 4px; font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap; color: var(--flx-follow-none, #7e8299); }
+.flx-age[data-late] { color: var(--flx-amber-text, #a15c00); }
+/* The line above the leads with a PQ */
+tr.flx-split, tr.flx-split:hover, tr.flx-split > td { background: none !important; box-shadow: none !important; border: 0 !important; cursor: default; }
+tr.flx-split > td { padding: 0 9px !important; height: 30px; }
+tr.flx-split div { display: flex; align-items: center; gap: 10px; }
+tr.flx-split div::before, tr.flx-split div::after { content: ""; height: 1px; background: var(--flx-split, #b9cbc2); }
+tr.flx-split div::before { width: 26px; }
+tr.flx-split div::after { flex: 1; }
+tr.flx-split span { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--flx-green-text, #335b4e); }
+tr:has(+ tr.flx-split) { border-bottom-color: transparent !important; }
+html[data-flx-hot-only] tr.flx-split, tbody:has(.fle-sent-hidden) > tr.flx-split { display: none; } /* a filtered list isn't in two groups */

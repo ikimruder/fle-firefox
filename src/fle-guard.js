@@ -20,6 +20,8 @@ const GUARD = (() => {
   const CLIENT_ID = '471860192234-0v182c6udcjkk9diaovv3klt35hm52ef.apps.googleusercontent.com';
   const SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
   const IDENTITY_SCOPE = 'openid email'; // the People list: says who you are, can't open or send anything
+  // Follow-ups in your calendar (calendar-sync.js), only for who switches it on: write events, nothing else.
+  const CALENDAR_SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events.owned';
   const KEYS = Object.freeze({
     account: 'flxFleAccount', // local: { email, name, at }
     lock: 'flxLock', // local: null | { reason, text }
@@ -28,6 +30,7 @@ const GUARD = (() => {
     scriptsSig: 'flxScriptsSig', // local
     token: 'flxAccountToken', // session: { token, expiresAt }
     identity: 'flxIdentityToken', // session: { token, expiresAt, email } (IDENTITY_SCOPE only)
+    calendar: 'flxCalendarToken', // session: { token, expiresAt, email } (CALENDAR_SCOPE only)
     checked: 'flxFilesChecked', // session: { version, ok }
   });
 
@@ -55,6 +58,7 @@ const GUARD = (() => {
       'email-templates.js',
       'client-time-data.js',
       'client-time.js',
+      'ftq.js',
       'contact-links.js',
       'lead-tidy.js',
       'tab-title.js',
@@ -70,6 +74,8 @@ const GUARD = (() => {
       'keepalive.js',
       'remind-time.js',
       'fle-later-on.js',
+      'follow-panel.js',
+      'remind-bar.js',
       'fle-sent-follow-trial.js',
       'airport-tz-data.js',
       'fle-compare-quotes.js',
@@ -332,7 +338,7 @@ const GUARD = (() => {
   // ---------- Fly Luxury sign-in ----------
   // The token can do only what `scope` says. (Never include_granted_scopes: Google would add everything
   // you allowed FLE before, like sending email for blasts.)
-  async function authorize(interactive, hint, scope = SCOPE) {
+  async function authorize(interactive, hint, scope = SCOPE, prompt = 'select_account') {
     const params = new URLSearchParams({
       client_id: CLIENT_ID,
       response_type: 'token',
@@ -340,8 +346,7 @@ const GUARD = (() => {
       scope,
       hd: DOMAIN,
     });
-    if (interactive) params.set('prompt', 'select_account');
-    else params.set('prompt', 'none');
+    params.set('prompt', interactive ? prompt : 'none');
     if (hint) params.set('login_hint', hint);
     const options = { url: `https://accounts.google.com/o/oauth2/v2/auth?${params}`, interactive: Boolean(interactive) };
     const redirect = await chrome.identity.launchWebAuthFlow(options);
@@ -351,7 +356,7 @@ const GUARD = (() => {
     const expiresAt = Date.now() + (Number(fragment.get('expires_in')) || 3600) * 1000;
     const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
     const info = response.ok ? await response.json() : {};
-    return { token, expiresAt, email: String(info.email || '').toLowerCase(), name: String(info.name || ''), hd: String(info.hd || '') };
+    return { token, expiresAt, email: String(info.email || '').toLowerCase(), name: String(info.name || ''), hd: String(info.hd || ''), scope: String(fragment.get('scope') || '') };
   }
 
   async function signIn() {
@@ -377,6 +382,9 @@ const GUARD = (() => {
   async function forgetGmail() {
     await chrome.storage.session.remove('flxGmailToken').catch(() => null);
     await chrome.storage.local.remove('flxGmailAccount').catch(() => null);
+    // …and so does the calendar.
+    await chrome.storage.session.remove(KEYS.calendar).catch(() => null);
+    await chrome.storage.local.remove(['flxCal', 'flxCalSent']).catch(() => null);
   }
 
   async function signOut() {
@@ -412,6 +420,28 @@ const GUARD = (() => {
   const token = () => quietToken(KEYS.token, SCOPE);
   // For the People list: the script only learns whose copy this is.
   const identityToken = () => quietToken(KEYS.identity, IDENTITY_SCOPE);
+
+  // Your own calendar: the first time Google asks you (a page with your account and what FLE may do), after that
+  // it's renewed quietly. fresh: the one we have was refused.
+  async function calendarToken(fresh) {
+    if (fresh) await chrome.storage.session.remove(KEYS.calendar).catch(() => null);
+    return quietToken(KEYS.calendar, CALENDAR_SCOPE);
+  }
+  async function allowCalendar() {
+    const account = (await chrome.storage.local.get(KEYS.account))[KEYS.account];
+    if (!account) return { ok: false, reason: 'signin' };
+    const email = String(account.email || '').toLowerCase();
+    let got;
+    try {
+      got = await authorize(true, email, CALENDAR_SCOPE, 'consent');
+    } catch (error) {
+      return { ok: false, reason: /cancel|closed|did not approve|access_denied/i.test(String(error && error.message)) ? 'cancelled' : 'failed' };
+    }
+    if (got.email !== email) return { ok: false, reason: 'other-account', email: got.email };
+    if (got.scope && !/calendar\.events/.test(got.scope)) return { ok: false, reason: 'not-ticked' };
+    await chrome.storage.session.set({ [KEYS.calendar]: { token: got.token, expiresAt: got.expiresAt, email } });
+    return { ok: true, email };
+  }
 
   // ---------- People list (Evan's Apps Script; its address is "roster" in the control file) ----------
   // Each copy checks in about once a day (name, email, version, browser), so Admin access can show
@@ -659,6 +689,6 @@ const GUARD = (() => {
     return undefined;
   });
 
-  return Object.freeze({ KEYS, apply, refresh, token, signIn, isFlyLuxury, why, checkIn, report });
+  return Object.freeze({ KEYS, apply, refresh, token, calendarToken, allowCalendar, signIn, isFlyLuxury, why, checkIn, report });
 })();
 self.FlyGuard = GUARD;

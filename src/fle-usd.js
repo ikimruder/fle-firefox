@@ -289,7 +289,7 @@
       host.style.cssText = 'all:initial!important;position:fixed!important;left:0!important;top:0!important;z-index:2147483647!important;pointer-events:none!important';
       const inside = host.attachShadow({ mode: 'closed' });
       const css = document.createElement('style');
-      css.textContent = 'div{position:fixed;display:none;max-width:280px;padding:7px 11px;border-radius:8px;background:#1f2a36;color:#fff;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:nowrap}small{display:block;margin-top:1px;font-weight:400;font-size:11.5px;color:#b9c4d0}';
+      css.textContent = 'div{position:fixed;display:none;max-width:280px;padding:7px 11px;border-radius:8px;background:#1f2a36;color:#fff;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);white-space:nowrap}small{display:block;margin-top:1px;font-weight:400;font-size:11.5px;color:#b9c4d0}@media(prefers-reduced-motion:no-preference){@keyframes in{from{opacity:0;translate:0 4px}}div{animation:in .2s cubic-bezier(.16,1,.3,1)}}';
       const box = document.createElement('div');
       box.setAttribute('role', 'tooltip');
       const main = document.createElement('span');

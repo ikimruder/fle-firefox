@@ -14,6 +14,11 @@ html[data-theme="dark"] {
   --flx-warn-text: #ffa37a;
   --flx-red-soft: rgba(241, 65, 108, 0.2);
   --flx-red-text: #ff9c94;
+  --flx-pq-zero: #ff8a80;
+  --flx-pill-on: #47806d;
+  --flx-follow: #cdcdde;
+  --flx-follow-none: #9a9cb3;
+  --flx-split: #4a5a5a;
   --flx-amber-text: #ffc46b;
   --flx-blue-text: #9ccdf0;
   --flx-line: #3a3a55;
@@ -57,6 +62,12 @@ html[data-theme="dark"] #fle-later-tab {
 html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark,
 html[data-theme="dark"] .price-blocks a.price-value.text-danger-dark:hover {
   color: #8d0a1b !important;
+}
+
+/* CRM: a PQ's internal remarks are black (with !important) in both modes: unreadable on dark. White, like the
+   itinerary above them. */
+html[data-theme="dark"] .internal-remarks-pre {
+  color: #ffffff !important;
 }
 
 /* Leads list: "Reached", 2+ passengers, and links in Comments, light enough to read on dark. */

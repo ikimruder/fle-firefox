@@ -668,8 +668,8 @@ async function sendPqToLead(fromTab, pq) {
 }
 
 // Reminders with times (1.5.1+). A Later On reminder with a time (Cairo clock) pops up a notification
-// when it's due: click it to open the lead; Snooze 15 min or Done (clears the reminder; the lead stays
-// on Later On). Missed while Chrome was closed → shown when it opens (up to a day late). The FLE icon
+// 10 minutes before (1.7) and when it's due: click it to open the lead; Snooze 15 min or Done (clears the
+// reminder; the lead stays on Later On). Missed while Chrome was closed → shown when it opens (up to a day late). The FLE icon
 // shows how many follow-ups are due now (overdue, due today without a time, or today's time reached);
 // a locked FLE shows its "!" instead and sends no notifications. Reminders stay in this Chrome profile.
 const FlyReminders = (() => {
@@ -677,11 +677,14 @@ const FlyReminders = (() => {
   const T = self.FlyRemindTime;
   const LATER = 'fleLaterOnV1';
   const SHOWN = 'flxReminderShown'; // { leadId: "date time" already shown }
+  const SOON = 'flxReminderSoon'; // the same, for the one 10 minutes before
   const LOCK = 'flxLock';
   const ALARM = 'flx-reminders';
   const PREFIX = 'flx-rem:';
   const LATE_LIMIT_MS = 24 * 60 * 60 * 1000;
   const SNOOZE_MIN = 15;
+  const HEADS_UP_MS = 10 * 60 * 1000;
+  const SET_AHEAD_MS = 30 * 60 * 1000; // set (or snoozed) for less than half an hour from now: no "in 10 min"
   const BUTTONS = !/firefox/i.test(self.navigator ? self.navigator.userAgent : '');
   const SAFE = /^\d{4,12}$/;
   const stamp = (item) => `${item.reminderDate} ${item.reminderTime}${item.reminderIn === 'client' ? ` ${item.clientZone}` : ''}`;
@@ -701,7 +704,8 @@ const FlyReminders = (() => {
     }
   }
 
-  async function notify(id, item) {
+  // early: the one 10 minutes before (no Snooze there: that would move the call itself)
+  async function notify(id, item, early) {
     // Your time, and theirs when their time zone is known: "Lead 123 · 1:00 AM (3:00 PM PST for the client)"
     const at = T.dueAt(item);
     const their = T.validZone(item.clientZone) ? T.wall(at, item.clientZone) : null;
@@ -709,14 +713,17 @@ const FlyReminders = (() => {
     const options = {
       type: 'basic',
       iconUrl: chrome.runtime.getURL('icons/icon128.png'),
-      title: `Follow up: ${nameOf(id, item)}`,
+      title: early ? `In ${Math.max(1, Math.ceil((at - Date.now()) / 60000))} min: ${nameOf(id, item)}` : `Follow up: ${nameOf(id, item)}`,
       message: `Lead ${id} · ${T.label(T.wall(at).time)}${client ? ` (${client} for the client)` : ''}`,
       contextMessage: 'FLE reminder · click to open the lead',
       priority: 2,
       requireInteraction: true,
     };
-    if (BUTTONS) options.buttons = [{ title: `Snooze ${SNOOZE_MIN} min` }, { title: 'Done (clear reminder)' }];
+    const about = T.noteOf(item);
+    if (about) options.message += `\n${about}`;
+    if (BUTTONS && !early) options.buttons = [{ title: `Snooze ${SNOOZE_MIN} min` }, { title: 'Done (clear reminder)' }];
     try {
+      await chrome.notifications.clear(PREFIX + id).catch(() => null); // the earlier one makes room, so this one pops up again
       await chrome.notifications.create(PREFIX + id, options);
     } catch (_error) {
       delete options.buttons;
@@ -728,9 +735,10 @@ const FlyReminders = (() => {
   let running = null;
   let again = false;
   async function checkOnce() {
-    const stored = await chrome.storage.local.get([LATER, SHOWN, LOCK]);
+    const stored = await chrome.storage.local.get([LATER, SHOWN, SOON, LOCK]);
     const items = stored[LATER] || {};
     const shown = { ...(stored[SHOWN] || {}) };
+    const early = { ...(stored[SOON] || {}) };
     const lock = stored[LOCK] || null;
     const now = Date.now();
     let changed = false;
@@ -740,6 +748,13 @@ const FlyReminders = (() => {
       if (item && T.dueAt(item) !== null && stamp(item) === shown[id]) continue;
       if (chrome.notifications) chrome.notifications.clear(PREFIX + id).catch(() => null);
       delete shown[id];
+      changed = true;
+    }
+    for (const id of Object.keys(early)) {
+      const item = items[id];
+      if (item && T.dueAt(item) !== null && stamp(item) === early[id]) continue;
+      if (chrome.notifications && !shown[id]) chrome.notifications.clear(PREFIX + id).catch(() => null);
+      delete early[id];
       changed = true;
     }
     let next = Infinity;
@@ -752,6 +767,15 @@ const FlyReminders = (() => {
       if (at === null) continue;
       if (at > now) {
         next = Math.min(next, at);
+        const ahead = !item.reminderSetAt || at - item.reminderSetAt >= SET_AHEAD_MS;
+        if (!ahead || lock || !chrome.notifications || early[id] === stamp(item)) continue;
+        if (at - now > HEADS_UP_MS) {
+          next = Math.min(next, at - HEADS_UP_MS);
+          continue;
+        }
+        await notify(id, item, true);
+        early[id] = stamp(item);
+        changed = true;
         continue;
       }
       if (lock || !chrome.notifications || shown[id] === stamp(item) || now - at > LATE_LIMIT_MS) continue;
@@ -760,7 +784,7 @@ const FlyReminders = (() => {
       shown[id] = stamp(item);
       changed = true;
     }
-    if (changed) await chrome.storage.local.set({ [SHOWN]: shown });
+    if (changed) await chrome.storage.local.set({ [SHOWN]: shown, [SOON]: early });
     await badge(lock, due);
     // Wake up for the next timed reminder, or at Cairo midnight (date-only reminders become due).
     const midnight = T.moment(T.nextDay(T.wall(now).date), '00:00');
@@ -800,13 +824,12 @@ const FlyReminders = (() => {
       item.reminderDate = later.date;
       item.reminderTime = later.time;
       item.reminderIn = 'me'; // so many minutes from now, on your clock
+      item.reminderSetAt = Date.now();
     });
   }
   function done(id) {
     return change(id, (item) => {
-      delete item.reminderDate;
-      delete item.reminderTime;
-      delete item.reminderIn;
+      for (const k of ['reminderDate', 'reminderTime', 'reminderIn', 'reminderNote', 'reminderSetAt']) delete item[k];
     });
   }
   async function openLead(id) {

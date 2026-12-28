@@ -74,7 +74,7 @@
       else {
         if(!next[id]||next[id].reminderDate) return;
         const back={...next[id]};
-        for(const k of ["reminderDate","reminderTime","reminderIn"]) if(item[k]) back[k]=item[k];
+        for(const k of ["reminderDate","reminderTime","reminderIn","reminderNote","reminderSetAt"]) if(item[k]) back[k]=item[k];
         next[id]=back;
       }
       const writes={[KEY]:next};
@@ -95,7 +95,7 @@
       if(!next[id]) return;
       const item={...next[id]}, before={...next[id]};
       const mode=withMode(item,set.mode); // before the date: a new reminder may start on the client's clock
-      if(value2) item.reminderDate=value2; else {delete item.reminderDate;delete item.reminderTime;}
+      if(value2){item.reminderDate=value2;item.reminderSetAt=Date.now();} else clearReminder(item);
       if(!value2&&before.reminderDate) undoBar("Reminder cleared for "+nameOf(before,id),()=>restore(id,before,before.reminderDate,false));
       if(value2&&"time" in set){ if(set.time) item.reminderTime=set.time; else delete item.reminderTime; }
       if(value2&&mode.reminderIn) item.reminderIn=mode.reminderIn; else delete item.reminderIn;
@@ -106,6 +106,9 @@
     }).catch(()=>{window.alert("Could not save the reminder. Please try again.");})
       .finally(()=>{busy=false;schedule();});
   }
+  // Its note ("What about?", 1.7) goes with it; reminderSetAt says when it was set (background.js: no
+  // "in 10 minutes" for one set for a few minutes from now).
+  function clearReminder(item) { for(const k of ["reminderDate","reminderTime","reminderIn","reminderNote","reminderSetAt"]) delete item[k]; }
   // Whose clock: an explicit choice ('client' / 'me'); a reminder from before keeps yours; a new one (no
   // date yet) starts on the client's when their time zone is known ("call me at 3 tomorrow").
   function withMode(item,mode) {
@@ -191,7 +194,7 @@
     return el;
   }
   function visualFor(el) {
-    const ours=e=>e.closest(".flx-expert"); // FLE's own mark in the Reached cell isn't part of it
+    const ours=e=>e.closest(".flx-expert,.flx-follow,.flx-age"); // FLE's own marks in the cell aren't part of it
     const badge=el.querySelector('[class*="badge"],[class*="label"]') || [...el.children].find(c=>!ours(c)) || el;
     const icon=[...el.querySelectorAll("svg")].find(s=>!ours(s));
     const fontIcon=el.querySelector("i,[class*=fa-],[class*=ki-]");
@@ -261,7 +264,8 @@
       const el=tr.cells[idx[k]];
       if(!el) continue;
       const source=k==="request"?el.querySelector(".flx-req")||el:el;
-      const val=(source.innerText||source.textContent).replace(/\s+/g," ").trim().slice(0,350);
+      const ours=k==="profit"?el.querySelector(".flx-follow"):k==="status"?el.querySelector(".flx-age"):null; // FLE's own words in the cell
+      const val=(ours?[...el.childNodes].filter(n=>!ours.isSameNode(n)).map(n=>n.textContent).join(" "):source.innerText||source.textContent).replace(/\s+/g," ").trim().slice(0,350);
       if(val&&!/^(?:[—–-]|loading[.…]*)$/i.test(val)) fields[k]=val;
       if(visualKeys.has(k)||k==="request"){
         const v=visualFor(el);
@@ -530,13 +534,13 @@
       pane.style.cssText="padding:14px;border:1px solid var(--flx-line,#d5dce3);border-radius:8px;margin:10px 0;background:var(--flx-surface,#fff)";
     }
     if(strip.nextElementSibling!==pane) strip.after(pane);
-    const rev=JSON.stringify([today,pageTheme(),entries,entries.map(([,item])=>dueStatus(item,today).label)]);
+    const rev=JSON.stringify([today,pageTheme(),globalThis.FlFeatures?globalThis.FlFeatures.on("leadsExtras"):true,entries,entries.map(([,item])=>dueStatus(item,today).label)]);
     if(["date","time"].includes(document.activeElement?.type)&&pane.contains(document.activeElement)) return;
     if(pane.dataset.rev===rev) return;
     pane.dataset.rev=rev;
     const M=globalThis.FlyMotion, hadRows=!!pane.querySelector("tbody");
     const heading=make("h3","Later On");
-    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · Add a time to get a pop-up reminder then (on your clock or the client’s). Synced to your Drive with your templates." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
+    const note=make("p",entries.length ? "Due today: "+due+" · Overdue: "+overdue+" · With a time, FLE reminds you 10 minutes before and at the time (on your clock or the client’s). Synced to your Drive with your templates." : "No saved leads yet. Choose Later On from a lead's follow-up menu.");
     const scroller=make("div"); scroller.style.overflowX="auto";
     const table=make("table");
     const nativeTable=document.querySelector(nativePanels+" table");
@@ -547,7 +551,9 @@
     const nr=nh?.querySelector("tr");
     if(nh) head.className=classClean(nh.className);
     if(nr) top.className=classClean(nr.className);
-    for(const label of ["ID",...cols.map(c=>c[1]),"Reminder Date","Actions"]) {
+    // Nothing is sold on Later On, so no Profit column (part of "Active leads extras" in the menu).
+    const shownCols=globalThis.FlFeatures&&!globalThis.FlFeatures.on("leadsExtras")?cols:cols.filter(([k])=>k!=="profit");
+    for(const label of ["ID",...shownCols.map(c=>c[1]),"Reminder Date","Actions"]) {
       const cell=make("th",label);cell.scope="col";
       const ref=nr && [...nr.cells].find(c=>c.textContent.normalize().trim().toLowerCase()===label.toLowerCase());
       if(ref) {cell.className=classClean(ref.className);cell.textContent=ref.textContent.trim();}
@@ -560,7 +566,7 @@
       row.dataset.lead=id;
       const cell=make("td"), link=make("a",id);
       link.href="/leads/"+id; link.target="_blank";link.rel="noopener";cell.append(link);row.append(cell);
-      for(const [k] of cols){
+      for(const [k] of shownCols){
         const td=make("td");
         const val=item.fields?.[k]||(k==="client"?item.name:"")||"—";
         if(k==="client"&&val!=="—"){
@@ -598,6 +604,8 @@
       if(zone) dateCell.append(modeToggle(zone,mode,(value)=>saveReminder(id,{date:input.value,time:time.value,mode:value})));
       const line=RT?RT.confirmLine(item):"";
       if(line){const t=make("small",line);t.className="fle-later-theirs";t.style.cssText="display:block;margin-top:3px;color:var(--flx-muted,#6b7a88)";dateCell.append(t);}
+      const about=RT?RT.noteOf(item):"";
+      if(about){const t=make("small",about);t.className="fle-later-note";t.style.cssText="display:block;margin-top:3px;white-space:normal;max-width:300px;color:var(--flx-text,#263749)";dateCell.append(t);}
       const status=dueStatus(item,today).label;
       if(status) {
         const tag=make("span",status);
@@ -648,16 +656,18 @@
   }
   local.get([KEY,rowCacheKey]).then(res=>{
     saved=res[KEY]||{}; ready=true; schedule();
+    window.dispatchEvent(new CustomEvent("flx-later")); // the Follow-up column can show times now
     void takeInOldFollowUps();
     const cached=res[rowCacheKey];
     if(cached?.at && Date.now()-cached.at>=15*60000) void local.get(rowCacheKey).then(r=>{
       if(r[rowCacheKey]?.at===cached.at) return local.remove(rowCacheKey);
     }).catch(()=>{});
   }).catch(()=>{});
-  chrome.storage.onChanged.addListener((changes, area)=>{ if(area==="local" && changes[KEY]) {saved=changes[KEY].newValue||{}; schedule();} });
+  chrome.storage.onChanged.addListener((changes, area)=>{ if(area==="local" && changes[KEY]) {saved=changes[KEY].newValue||{}; schedule(); window.dispatchEvent(new CustomEvent("flx-later"));} });
   new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});
   window.addEventListener("popstate",schedule);
   window.addEventListener("hashchange",schedule);
+  window.addEventListener("flx-features",schedule);
   setInterval(schedule, 1200);
 
   // The lead page's "Set follow-up date" (fle-sent-follow-trial.js) puts the lead on Later On with that
@@ -672,12 +682,13 @@
     return local.get([KEY,rowCacheKey]).then(({[KEY]:store,[rowCacheKey]:snapshot})=>{
       const next={...(store||{})};
       if(!next[id]&&!value) return false;
-      let item=next[id]?{...next[id]}:{name:leadPageName()||"",savedAt:Date.now()};
+      let item=next[id]?{...next[id]}:{name:leadPageName()||String(extra.name||"").slice(0,100),savedAt:Date.now()};
       const before=next[id]?{...next[id]}:null;
       if(!next[id]&&snapshot?.id===id&&snapshot.at&&Date.now()-snapshot.at<15*60000) item=mergeInfo(item,snapshot);
       if(extra.zone&&RT&&RT.validZone(extra.zone)&&!item.clientZone) item.clientZone=extra.zone;
       const mode=withMode(item,extra.mode);
-      if(value) item.reminderDate=value; else {delete item.reminderDate;delete item.reminderTime;}
+      if(value){item.reminderDate=value;item.reminderSetAt=Date.now();} else clearReminder(item);
+      if(value&&"note" in extra){ const n=String(extra.note||"").replace(/\s+/g," ").trim().slice(0,120); if(n) item.reminderNote=n; else delete item.reminderNote; }
       if(value&&"time" in extra){ if(extra.time) item.reminderTime=extra.time; else delete item.reminderTime; }
       if(extra.zone&&RT&&RT.validZone(extra.zone)) item.clientZone=extra.zone;
       if(value&&mode.reminderIn) item.reminderIn=mode.reminderIn; else delete item.reminderIn;
@@ -690,5 +701,15 @@
     });
   }
   const reminderOf=(id)=>saved[id]?{date:saved[id].reminderDate||"",time:saved[id].reminderTime||"",zone:saved[id].clientZone||"",mode:saved[id].reminderIn||"",item:saved[id]}:null;
-  globalThis.FleLaterOn=Object.freeze({followUpDate,reminderOf,withMode,watchDate,modeToggle:(zone,mode,onPick)=>RT&&RT.validZone(zone)?modeToggle(zone,mode,onPick):null});
+  // From the reminder bar (remind-bar.js): done = the reminder goes, the lead stays on Later On (with Undo);
+  // snooze = so many minutes from now, on your clock.
+  const follow=(id)=>"fleSentFollowOn:"+id;
+  const done=(id)=>local.remove(follow(id)).then(()=>followUpDate(id,""));
+  function snooze(id,minutes) {
+    const w=RT.wall(Date.now()+minutes*60000);
+    return local.set({[follow(id)]:w.date}).then(()=>followUpDate(id,w.date,{time:w.time,mode:"me"}));
+  }
+  // Every timed reminder but this lead's: [{id,name,at}] (follow-panel.js: two at the same time).
+  const timed=(except)=>RT?Object.entries(saved).filter(([id,item])=>id!==except&&SAFE.test(id)&&item).map(([id,item])=>({id,name:String(item.fields?.client||item.name||"Lead "+id),at:RT.dueAt(item)})).filter(x=>x.at!==null):[];
+  globalThis.FleLaterOn=Object.freeze({done,snooze,timed,followUpDate,reminderOf,withMode,watchDate,modeToggle:(zone,mode,onPick)=>RT&&RT.validZone(zone)?modeToggle(zone,mode,onPick):null});
 })();

@@ -45,7 +45,10 @@
     #${ID} p { margin: 0 0 16px; color: #5f6368; }
     #${ID} small { display: block; margin-top: 10px; color: #b3261e; }
     #${ID} button { border: 0; background: #2e6b55; color: #fff; border-radius: 8px; padding: 10px 18px; font: 600 14px inherit; cursor: pointer; }
-    #${ID} button:disabled { opacity: .6; cursor: default; }`;
+    #${ID} button:disabled { opacity: .6; cursor: default; }
+    @keyframes flx-lock-in { from { opacity: 0; } }
+    #${ID} { animation: flx-lock-in .2s cubic-bezier(.16, 1, .3, 1); }
+    @media (prefers-reduced-motion: reduce) { #${ID} { animation: none; } }`;
   document.documentElement.append(style);
 
   function draw() {
