@@ -6,14 +6,12 @@
   'use strict';
   const DEFAULTS = Object.freeze({
     featBrandColours: true,
-    featBasisReq: true,
     featReadAloud: true,
     featLeadInNewTab: true,
     featClientTime: true,
   });
   const KEYS = Object.freeze({
     brandColours: 'featBrandColours',
-    basisReq: 'featBasisReq',
     readAloud: 'featReadAloud',
     leadInNewTab: 'featLeadInNewTab',
     clientTime: 'featClientTime',

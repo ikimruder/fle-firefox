@@ -60,6 +60,7 @@ const GUARD = (() => {
       'tab-title.js',
       'flightconnections.js',
       'crm-extras.js',
+      'lead-calendar.js',
       'fle-undo.js',
       'leads-list.js',
       'blast-core.js',
@@ -73,6 +74,8 @@ const GUARD = (() => {
       'airport-tz-data.js',
       'fle-compare-quotes.js',
       'gds-format.js',
+      'booking-classes.js',
+      'trip-warn.js',
       'pq-avail.js',
       'pq-send.js',
       'fle-selfcheck.js'

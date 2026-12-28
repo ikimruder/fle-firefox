@@ -260,20 +260,7 @@
       confirmationTick();
     }
 
-    // Wait for the menu's switches to load, then fill only if Basis Req. is on.
-    const features = root.FlFeatures;
-    if (!features) {
-      run();
-      return true;
-    }
-    let begun = false;
-    const begin = () => {
-      if (begun) return;
-      begun = true;
-      if (features.on('basisReq')) run();
-    };
-    root.addEventListener('flx-features', begin, { once: true });
-    root.setTimeout(begin, 600);
+    run(); // always on (no switch in the menu)
     return true;
   }
 

@@ -56,7 +56,17 @@
   const DAY_MS = 24 * 60 * 60 * 1000;
   const MAX_TRIP_SPAN_DAYS = 370;
   const MAX_LEGS = 8;
+  // The search sites take 9 passengers at most, but a lead can be a bigger group (12 adults and
+  // 5 children): the lead is read as it is, and only the search itself is cut to 9 (forSearch).
   const MAX_PASSENGERS = 9;
+  const MAX_GROUP = 200;
+
+  // Airports whose code changed (or city codes the sites don't know): the old code can still be on a
+  // lead, but the sites find no flights for it. Same list in matrix-core.js.
+  const NEW_CODES = Object.freeze({
+    PBI: 'DJT', KIV: 'RMO', FRU: 'BSZ', TSE: 'NQZ', SXF: 'BER', TXL: 'BER', REP: 'SAI',
+    ALY: 'HBE', KVD: 'GNJ', SRI: 'AAP', BAK: 'GYD', MMA: 'MMX',
+  });
 
   function fail(code) {
     return Object.freeze({ ok: false, code });
@@ -274,7 +284,7 @@
       if (!key) {
         return fail('UNKNOWN_PAX_TYPE');
       }
-      if (!Number.isInteger(count) || count < 1 || count > MAX_PASSENGERS) {
+      if (!Number.isInteger(count) || count < 1 || count > MAX_GROUP) {
         return fail('INVALID_PAX_COUNT');
       }
       counts[key] += count;
@@ -292,7 +302,7 @@
     }
     const total =
       counts.adults + counts.children + counts.infantsOnLap + counts.infantsInSeat;
-    if (total > MAX_PASSENGERS) {
+    if (total > MAX_GROUP) {
       return fail('PAX_LIMIT_EXCEEDED');
     }
 
@@ -435,9 +445,36 @@
     }
   }
 
+  // 12 adults + 5 children -> 9 adults; 7 adults + 4 children -> 7 adults + 2 children.
+  function searchPassengers(passengers) {
+    let left = MAX_PASSENGERS;
+    const take = (count) => {
+      const taken = Math.min(count || 0, left);
+      left -= taken;
+      return taken;
+    };
+    return {
+      adults: take(passengers.adults),
+      children: take(passengers.children),
+      infantsInSeat: take(passengers.infantsInSeat),
+      infantsOnLap: take(passengers.infantsOnLap),
+    };
+  }
+
+  // The request as the search sites can take it: today's airport codes, 9 passengers at most.
+  function forSearch(parsed) {
+    const code = (value) => NEW_CODES[value] || value;
+    return {
+      ...parsed,
+      legs: parsed.legs.map((leg) => ({ ...leg, origin: code(leg.origin), dest: code(leg.dest) })),
+      passengers: searchPassengers(parsed.passengers),
+    };
+  }
+
   function encodeSearch(input) {
-    const parsed = unwrapParsed(input);
-    validateParsed(parsed);
+    const request = unwrapParsed(input);
+    validateParsed(request);
+    const parsed = forSearch(request);
 
     const out = [];
     for (const leg of parsed.legs) {
@@ -554,8 +591,9 @@
   }
 
   function buildBasisUrl(input) {
-    const parsed = unwrapParsed(input);
-    validateParsed(parsed);
+    const request = unwrapParsed(input);
+    validateParsed(request);
+    const parsed = forSearch(request);
     const trip = basisTrip(parsed);
 
     const pax = parsed.passengers;
@@ -615,6 +653,8 @@
 
   return Object.freeze({
     MAX_TRIP_SPAN_DAYS,
+    NEW_CODES,
+    forSearch,
     GOOGLE_FLIGHTS_URL,
     normalizeLines,
     parseRequestDetails,

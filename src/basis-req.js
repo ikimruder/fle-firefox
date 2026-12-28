@@ -164,8 +164,8 @@
     function update() {
       frame = null;
 
-      const switchedOff = root.FlFeatures && !root.FlFeatures.on('basisReq');
-      if (switchedOff || !LEAD_PATH.test(root.location.pathname) || !documentObject.body) {
+      // Always on (no switch in the menu).
+      if (!LEAD_PATH.test(root.location.pathname) || !documentObject.body) {
         removeRow();
         return;
       }

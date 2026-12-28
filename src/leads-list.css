@@ -51,12 +51,25 @@ html[data-flx-hot-only] [role="row"][data-flx-cold] {
 }
 /* Good time to call: green 9 AM–8 PM for the client, grey otherwise (leads-list.js) */
 .flx-call-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #b0b5ba; vertical-align: middle; cursor: default; }
+.flx-call-dot[data-good="none"] { visibility: hidden; }
+/* Dot, call button, PQ count: the same three columns in every row (room for two-digit counts) */
+[data-flx-calls] { display: grid !important; grid-template-columns: 8px minmax(6.9em, max-content) minmax(3.2em, max-content); justify-content: center !important; align-items: center; font-variant-numeric: tabular-nums; }
+[data-flx-calls] > a[href^="tel:"] { justify-self: start; }
 .flx-call-dot[data-good="true"] { background: #1e8e3e; box-shadow: 0 0 0 2px rgba(30, 142, 62, .18); }
 /* PQ sent 3+ days ago, no follow-up date */
 .flx-stale { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#a15c00) !important; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer; vertical-align: middle; }
 .flx-stale:hover, .flx-stale:focus-visible { filter: brightness(.95); text-decoration: line-through; outline: none; }
-/* An expert has the lead (left of "Reached"): amber = working on it, grey = asked, nobody took it yet */
+/* An expert was asked (left of "Reached"): grey = nobody took it yet, amber = working on it, green = done, PQs left to price */
 .flx-expert { display: inline-block; position: relative; width: 0; height: 0; vertical-align: baseline; }
 .flx-expert > span { position: absolute; right: 6px; bottom: calc(.36em - 11px); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--flx-soft,#f1f3f6); color: var(--flx-muted,#5e6278); cursor: default; }
 .flx-expert[data-on="1"] > span { background: var(--flx-amber-soft,#fef3e0); color: var(--flx-amber-text,#8a4f00); }
+.flx-expert[data-on="2"] > span { background: var(--flx-expert-done-soft,#e3f5ec); color: var(--flx-expert-done,#1f7a53); }
 .flx-expert svg { width: 15px; height: 15px; display: block; }
+
+/* The number of each lead this month, in the empty strip left of the list, with the month and the total on top */
+.flx-month { position: absolute; top: 0; right: 100%; margin-right: 1px; height: 0; pointer-events: none; user-select: none; font-variant-numeric: tabular-nums; text-align: center; }
+.flx-month > span, .flx-month-head { position: absolute; left: 0; width: 100%; transform: translateY(-50%); white-space: nowrap; }
+.flx-month > span { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--flx-month-number, #7e8299); }
+.flx-month-head { pointer-events: auto; cursor: default; color: var(--flx-green-text, #1f6b4e); }
+.flx-month-head small { display: block; font-size: 9px; line-height: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--flx-month-number, #7e8299); }
+.flx-month-head b { display: block; font-size: 13px; line-height: 15px; font-weight: 700; }

@@ -50,6 +50,14 @@
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const MAX_TRIP_SPAN_DAYS = 370;
+  // Matrix takes 9 passengers at most; a bigger group is searched as 9, adults first.
+  const MAX_PASSENGERS = 9;
+  const MAX_GROUP = 200;
+  // Airports whose code changed: the old code can still be on a lead. Same list in lead-core.js.
+  const NEW_CODES = Object.freeze({
+    PBI: 'DJT', KIV: 'RMO', FRU: 'BSZ', TSE: 'NQZ', SXF: 'BER', TXL: 'BER', REP: 'SAI',
+    ALY: 'HBE', KVD: 'GNJ', SRI: 'AAP', BAK: 'GYD', MMA: 'MMX',
+  });
 
   function fail(code) {
     return Object.freeze({ ok: false, code });
@@ -254,7 +262,7 @@
       matched = true;
       const code = match[1].toUpperCase();
       const count = Number(match[2]);
-      if (!Number.isInteger(count) || count < 1 || count > 9) {
+      if (!Number.isInteger(count) || count < 1 || count > MAX_GROUP) {
         return fail('INVALID_PAX_COUNT');
       }
       if (code === 'A') {
@@ -273,7 +281,7 @@
     if (counts.adults < 1) {
       return fail('ADULT_REQUIRED');
     }
-    if (counts.adults + counts.children > 9) {
+    if (counts.adults + counts.children > MAX_GROUP) {
       return fail('PAX_LIMIT_EXCEEDED');
     }
 
@@ -381,16 +389,19 @@
       throw Object.assign(new Error('Invalid parsed request'), { code: 'INVALID_PARSED_REQUEST' });
     }
 
-    const pax = { adults: String(parsed.passengers.adults) };
-    if (parsed.passengers.children > 0) {
-      pax.children = String(parsed.passengers.children);
+    const adults = Math.min(parsed.passengers.adults, MAX_PASSENGERS);
+    const children = Math.min(parsed.passengers.children || 0, MAX_PASSENGERS - adults);
+    const pax = { adults: String(adults) };
+    if (children > 0) {
+      pax.children = String(children);
     }
+    const code = (value) => NEW_CODES[value] || value;
 
     return {
       type: parsed.type,
       slices: parsed.slices.map((slice, index) => ({
-        origin: [slice.origin],
-        dest: [slice.dest],
+        origin: [code(slice.origin)],
+        dest: [code(slice.dest)],
         dates: buildDates(slice, index === 0),
       })),
       options: {
@@ -449,6 +460,7 @@
 
   return Object.freeze({
     MAX_TRIP_SPAN_DAYS,
+    NEW_CODES,
     normalizeLines,
     parseRequestDetails,
     buildMatrixPayload,

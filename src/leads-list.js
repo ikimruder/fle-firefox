@@ -3,10 +3,12 @@
 // for the client), "⏳ No follow-up" on PQ sent leads whose PQ went out 3+ days ago without a
 // follow-up date, and what the FLE menu's "Today" list needs (client names, 🔥 leads with no PQ),
 // and a "Rushed" switch next to Filter (shows only those 🔥 leads). The switch starts off on every
-// page load. A small person-with-a-star left of "Reached" while an expert has the lead ("Ask an
-// Expert"): amber = an expert is on it, grey = asked, nobody took it yet, nothing otherwise
-// (expert-live.js finds out).
+// page load. A small person-with-a-star left of "Reached" once an expert was asked ("Ask an
+// Expert"): grey = asked, nobody took it yet, amber = an expert is on it, green = the expert is
+// done and there are PQs left to price, nothing = never asked, or all priced (expert-live.js finds out).
 //   "22-Dec-26 SEA-MRS-SEA (Ax1)"  →  "🔥 Dec 22 · SEA ⇄ MRS · 1 pax"
+// And left of the ID, the number of each lead of this month by "Assigned on" (oldest = 1), with the month
+// and the total on top.
 // ⇄ round trip, → one-way (and each leg of a multi-city trip); no year unless the date is in the past
 // or more than a year away (likely a typo); 2+ passengers in red. Hover shows the CRM's original text.
 // Failsafes: the CRM's own text stays in the page (hidden, never changed); a cell that doesn't match
@@ -87,7 +89,7 @@
     }
 
     const onList = () => /^\/leads\/?$/.test(root.location.pathname);
-    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale, .flx-expert');
+    const own = (el) => el.closest && el.closest('.flx-req, .flx-hot-only, .flx-call-dot, .flx-stale, .flx-expert, .flx-month');
     // FLE's own "Later On" list (saved leads) sits on this page too: the CRM-list tools below leave it alone.
     const inLater = (el) => Boolean(el && el.closest && el.closest('#fle-later-pane'));
 
@@ -275,6 +277,7 @@
 
     // ---- Good time to call: a dot by each row's call button (Client timezone switch in the menu) ----
     const DOT = 'flx-call-dot';
+    const CALLS = 'data-flx-calls';
     function hourIn(zone, at) {
       try {
         return Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(at)) % 24;
@@ -296,22 +299,33 @@
             zone = null;
           }
         }
-        const hour = zone ? hourIn(zone, now) : null;
-        if (hour === null) {
+        // The CRM's own holder of the call button and the PQ count: laid out in columns, so the buttons
+        // line up in every row whatever the counts are.
+        const holder = tel && tel.parentElement && tel.parentElement.matches('div.d-flex') ? tel.parentElement : null;
+        if (holder && holder.hasAttribute(CALLS) !== on) holder.toggleAttribute(CALLS, on);
+        if (!on || !tel) {
           if (dot) dot.remove();
           continue;
         }
-        const good = hour >= 9 && hour < 20;
-        const title = `${clock.timeText(zone, now)} for the client: ${good ? 'a good time to call' : hour < 9 ? 'too early to call' : 'late to call'}`;
+        // No phone number, or no time zone for it: an unseen dot keeps the place, so the button stays in line.
+        const hour = zone ? hourIn(zone, now) : null;
+        const good = hour === null ? 'none' : String(hour >= 9 && hour < 20);
+        const title = hour === null ? '' : `${clock.timeText(zone, now)} for the client: ${good === 'true' ? 'a good time to call' : hour < 9 ? 'too early to call' : 'late to call'}`;
         if (!dot) {
           dot = document.createElement('span');
           dot.className = DOT;
-          dot.setAttribute('role', 'img');
         }
-        if (dot.getAttribute('data-good') !== String(good)) dot.setAttribute('data-good', String(good));
+        if (dot.getAttribute('data-good') !== good) dot.setAttribute('data-good', good);
         if (dot.title !== title) {
           dot.title = title;
-          dot.setAttribute('aria-label', title);
+          if (title) {
+            dot.setAttribute('role', 'img');
+            dot.setAttribute('aria-label', title);
+          } else {
+            dot.removeAttribute('role');
+            dot.removeAttribute('aria-label');
+            dot.removeAttribute('title');
+          }
         }
         if (dot.nextElementSibling !== tel) tel.before(dot);
       }
@@ -319,7 +333,7 @@
 
     // ---- "Ask an Expert": who has the lead (expert-live.js asks the CRM and keeps the answers) ----
     const EXPERT = 'flx-expert';
-    const EXPERT_KEY = 'flx-experts'; // { lead number: [status, expert's name, asked at] }
+    const EXPERT_KEY = 'flx-experts'; // { lead number: [status, expert's name, asked at, PQs without a price] }
     const EXPERT_OLD_MS = 30 * 60000; // an answer this old isn't shown any more
     // Person with a star (Tabler Icons, MIT)
     const EXPERT_ICON = ['M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0', 'M6 21v-2a4 4 0 0 1 4 -4h.5', 'M17.8 20.817l-2.172 1.138a.392 .392 0 0 1 -.568 -.41l.415 -2.411l-1.757 -1.707a.389 .389 0 0 1 .217 -.665l2.428 -.352l1.086 -2.193a.392 .392 0 0 1 .702 0l1.086 2.193l2.428 .352a.39 .39 0 0 1 .217 .665l-1.757 1.707l.414 2.41a.39 .39 0 0 1 -.567 .411l-2.172 -1.138'];
@@ -364,14 +378,16 @@
         const cell = row.cells[columnsOf(row).reached] || null;
         const known = Array.isArray(experts[id]) ? experts[id] : null;
         const status = known && now.getTime() - known[2] < EXPERT_OLD_MS ? known[0] : null;
+        const unpriced = status === 2 ? Number(known[3]) || 0 : 0;
         let mark = row.querySelector(`.${EXPERT}`);
-        if (!cell || (status !== 0 && status !== 1)) {
+        if (!cell || (status !== 0 && status !== 1 && !unpriced)) {
           if (mark) mark.remove();
           continue;
         }
         if (!mark) mark = expertMark();
         const tile = mark.firstElementChild;
-        const text = status === 1 ? `${String(known[1] || '').trim() || 'An expert'} is working on it` : 'You asked an expert. Nobody has taken it yet';
+        const name = String(known[1] || '').trim();
+        const text = status === 1 ? `${name || 'An expert'} is working on it` : status === 2 ? `${name || 'The expert'} is done. ${unpriced} PQ${unpriced === 1 ? '' : 's'} to price` : 'You asked an expert. Nobody has taken it yet';
         if (mark.getAttribute('data-on') !== String(status)) mark.setAttribute('data-on', String(status));
         if (tile.title !== text) {
           tile.title = text;
@@ -385,6 +401,94 @@
         if (words ? mark.nextSibling !== words : mark.parentElement !== cell) place.insertBefore(mark, words || cell.firstChild);
       }
     }
+
+    // ---- The number of each lead this month, left of the ID column (expert-live.js counts them) ----
+    // Outside the CRM's card, in the empty strip on its left, so nothing in the table moves. On top: the
+    // month and how many leads so far ("DEC 80").
+    const MONTH = 'flx-month';
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const STRIP_MIN = 22; // no room (small windows): no numbers
+    let monthRaw = '';
+    let month = null;
+    function readMonth() {
+      let raw = '';
+      try {
+        raw = root.localStorage.getItem(MONTH) || '';
+      } catch (_error) {
+        raw = '';
+      }
+      if (raw === monthRaw) return;
+      monthRaw = raw;
+      try {
+        const value = JSON.parse(raw || 'null');
+        month = value && value.n && /^\d{6}$/.test(value.month) && Number.isInteger(value.total) ? value : null;
+      } catch (_error) {
+        month = null;
+      }
+    }
+    function monthLayer(card) {
+      let layer = card.querySelector(`:scope > .${MONTH}`);
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.className = MONTH;
+        const head = document.createElement('div');
+        head.className = 'flx-month-head';
+        head.append(document.createElement('small'), document.createElement('b'));
+        layer.append(head);
+        card.append(layer);
+      }
+      return layer;
+    }
+    function monthNumbers(rows) {
+      readMonth();
+      const used = new Set();
+      const first = rows.find(({ row }) => columnsOf(row).assigned >= 0 && row.offsetHeight);
+      const table = first ? first.row.closest('table') : null;
+      const card = table ? table.closest('.card') : null;
+      if (month && card && root.getComputedStyle(card).position !== 'static') {
+        const box = card.getBoundingClientRect();
+        const holder = card.parentElement.closest('.app-container') || card.parentElement;
+        const strip = Math.min(40, Math.floor(box.left - holder.getBoundingClientRect().left));
+        if (strip >= STRIP_MIN) {
+          const layer = monthLayer(card);
+          used.add(layer);
+          if (layer.style.width !== `${strip}px`) layer.style.width = `${strip}px`;
+          const name = MONTHS[Number(month.month.slice(4)) - 1] || '';
+          const head = layer.firstElementChild;
+          const place = (el, target) => {
+            const at = target.getBoundingClientRect();
+            const top = `${Math.round(at.top + at.height / 2 - box.top - card.clientTop)}px`;
+            if (el.style.top !== top) el.style.top = top;
+          };
+          const top = table.querySelector('thead');
+          if (top) place(head, top);
+          const words = [name.slice(0, 3), String(month.total)];
+          words.forEach((word, i) => { if (head.children[i].textContent !== word) head.children[i].textContent = word; });
+          const title = `${month.total} lead${month.total === 1 ? '' : 's'} assigned to you in ${name}`;
+          if (head.title !== title) head.title = title;
+          const marks = [...layer.children].slice(1);
+          let i = 0;
+          for (const { row, id } of rows) {
+            const n = month.n[id];
+            if (!n || !row.offsetHeight || row.closest('table') !== table) continue;
+            const mark = marks[i] || layer.appendChild(document.createElement('span'));
+            i += 1;
+            if (mark.textContent !== String(n)) mark.textContent = String(n);
+            place(mark, row);
+          }
+          marks.slice(i).forEach((mark) => mark.remove());
+        }
+      }
+      for (const layer of document.querySelectorAll(`.${MONTH}`)) if (!used.has(layer)) layer.remove();
+    }
+    try {
+      document.addEventListener(MONTH, () => soon());
+      root.addEventListener('storage', (event) => { if (event.key === MONTH) soon(); });
+      root.addEventListener('resize', () => soon());
+    } catch (_error) {
+      // no numbers
+    }
+
     try {
       document.documentElement.setAttribute('data-flx-experts', ''); // expert-live.js only asks while this is here
       document.addEventListener(EXPERT_KEY, () => soon());
@@ -597,6 +701,7 @@
       if (!onList()) {
         const button = document.querySelector('.flx-hot-only');
         if (button) button.remove();
+        document.querySelectorAll(`.${MONTH}`).forEach((layer) => layer.remove());
         return;
       }
       const today = new Date();
@@ -617,6 +722,7 @@
       callDots(rows, today);
       staleMarks(rows, today);
       expertMarks(rows, today);
+      monthNumbers(rows);
       saveNames(rows);
       saveNoPq(rows, infoOf, today);
       // Every lead row that isn't departing within 20 days (or whose details can't be read) is "cold".

@@ -12,6 +12,8 @@ html[data-theme="dark"] {
   --flx-muted: #cdcdde;
   --flx-green-text: #7fd6b0;
   --flx-warn-text: #ffa37a;
+  --flx-red-soft: rgba(241, 65, 108, 0.2);
+  --flx-red-text: #ff9c94;
   --flx-amber-text: #ffc46b;
   --flx-blue-text: #9ccdf0;
   --flx-line: #3a3a55;
@@ -64,6 +66,16 @@ html[data-theme="dark"] [data-flx-reached] {
 html[data-theme="dark"] .flx-req-many {
   color: #ff8a80 !important;
 }
+html[data-theme="dark"] .flx-month {
+  --flx-month-number: #9a9cb3;
+}
+html[data-theme="dark"] .flx-expert {
+  --flx-expert-done-soft: #1d3b30;
+  --flx-expert-done: #7fd6b0;
+}
 html[data-theme="dark"] *::highlight(flx-comment-links) {
   color: #8ab4f8;
+}
+html[data-theme="dark"] *::highlight(flx-pax-many) {
+  color: #ff8a80;
 }

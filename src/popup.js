@@ -223,7 +223,8 @@ document.getElementById('openBlast').addEventListener('click', () => {
 });
 
 // ---- Version, and "Report a problem" (Gmail draft to Evan) ----
-document.getElementById('version').textContent = `Version ${chrome.runtime.getManifest().version}`;
+// A fourth number (1.6.1.1) is only the build: it lets a corrected 1.6.1 replace the first one.
+document.getElementById('version').textContent = `Version ${chrome.runtime.getManifest().version.split('.').slice(0, 3).join('.')}`;
 document.getElementById('report').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'flx-report-problem' }, () => {
     void chrome.runtime.lastError;
@@ -290,7 +291,18 @@ function lineButton(text, onClick) {
 }
 // "Get it": the new FLE downloads right here, with no page opening and no address shown (as in fle-gate.js).
 // Firefox installs a .xpi from its link by itself; a link that isn't a file opens as usual.
-const getIt = (url, latest) => lineButton('Get it ›', async (b) => {
+// Chrome (1.6.2+): FLE updates itself with this one press (background.js, updateNow).
+const UPDATES_ITSELF = /^https:\/\/ikimruder\.github\.io\/fle-firefox\/chrome\//;
+const updateNow = (url) => lineButton('Update now ›', (b) => {
+  b.disabled = true;
+  b.textContent = 'Updating…';
+  chrome.runtime.sendMessage({ type: 'flx-update-now' }, (reply) => {
+    if (!chrome.runtime.lastError && reply && reply.ok) return;
+    chrome.tabs.create({ url });
+    window.close();
+  });
+});
+const getIt = (url, latest) => (UPDATES_ITSELF.test(url) ? updateNow(url) : lineButton('Get it ›', async (b) => {
   const openLink = () => {
     chrome.tabs.create({ url });
     window.close();
@@ -318,7 +330,7 @@ const getIt = (url, latest) => lineButton('Get it ›', async (b) => {
     openLink();
   }
   return undefined;
-});
+}));
 const signInProblem = (reply) => (reply && reply.reason === 'not-fly-luxury' ? `${reply.email || 'That account'} isn’t a Fly Luxury account.` : reply && reply.reason === 'cancelled' ? '' : 'Couldn’t sign in. Try again.');
 function drawAccount(state, sync, note) {
   account.hidden = false;

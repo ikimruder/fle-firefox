@@ -228,6 +228,11 @@
   text-decoration: underline;
 }
 
+/* ---------- Lead page: 2+ passengers in red (drawn with the highlight API) ---------- */
+::highlight(flx-pax-many) {
+  color: #d93025;
+}
+
 /* ---------- Leads list: "Reached" in the CRM's green ---------- */
 [data-flx-reached] {
   color: var(--flx-green, #2e6b55) !important;
@@ -277,3 +282,59 @@
 /* Compare Quotes: the page behind it dims softly (fle-motion.js moves the window itself) */
 #fle-quote-compare-dialog::backdrop { animation: flx-dim .2s ease-out; }
 @keyframes flx-dim { from { opacity: 0; } }
+
+/* ---------- The calendar under a lead's dates (lead-calendar.js) ---------- */
+.request-segment .request-date { cursor: pointer; border-radius: 4px; }
+.request-segment .request-date:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.flx-cal {
+  --cal-in: #e2f3ec;
+  --cal-in-text: #1f4d3d;
+  position: absolute;
+  z-index: 90;
+  box-sizing: border-box;
+  max-width: calc(100vw - 20px);
+  padding: 12px;
+  border: 1px solid var(--flx-line, #d9e0dc);
+  border-radius: 10px;
+  background: var(--flx-surface, #fff);
+  color: var(--flx-text, #1f2329);
+  box-shadow: 0 8px 28px rgba(15, 23, 32, 0.18);
+  font: 400 13px/1 -apple-system, "Segoe UI", Arial, sans-serif;
+  text-align: left;
+}
+html[data-theme="dark"] .flx-cal {
+  --cal-in: #34414b;
+  --cal-in-text: #dff5ec;
+  background: #2a2a3c;
+  border-color: #3d3d55;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.flx-cal-months { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+.flx-cal-month { flex: 0 0 238px; }
+.flx-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.flx-cal-head b { font-size: 14px; font-weight: 600; }
+.flx-cal-arrow { box-sizing: border-box; width: 26px; height: 26px; padding: 0 0 3px; border: 0; border-radius: 6px; background: none; color: inherit; font: 400 20px/1 Arial, sans-serif; text-align: center; }
+button.flx-cal-arrow { cursor: pointer; }
+button.flx-cal-arrow:hover { background: var(--flx-soft, #eef2f0); }
+html[data-theme="dark"] button.flx-cal-arrow:hover { background: #3d3d55; }
+button.flx-cal-arrow:focus-visible { outline: 2px solid #5dcaa5; outline-offset: -2px; }
+.flx-cal-days { display: grid; grid-template-columns: repeat(7, 34px); row-gap: 3px; text-align: center; }
+.flx-cal-days > i { height: 20px; color: var(--flx-muted, #67717a); font-size: 11px; font-style: normal; line-height: 20px; }
+.flx-cal-days > span { height: 28px; line-height: 28px; }
+.flx-cal-days > span[data-in] { background: var(--cal-in); color: var(--cal-in-text); }
+.flx-cal-days > span[data-in="start"] { background: linear-gradient(90deg, transparent 50%, var(--cal-in) 50%); }
+.flx-cal-days > span[data-in="end"] { background: linear-gradient(90deg, var(--cal-in) 50%, transparent 50%); }
+.flx-cal-days b { display: block; width: 28px; margin: 0 auto; border-radius: 8px; font-weight: 600; cursor: default; }
+.flx-cal [data-role="out"] { background: #5dcaa5; color: #04342c; }
+.flx-cal [data-role="back"] { background: #ef9f27; color: #412402; }
+.flx-cal [data-role="mid"] { background: #85b7eb; color: #042c53; }
+.flx-cal b[data-role="out"][data-also="back"] { background: linear-gradient(135deg, #5dcaa5 50%, #ef9f27 50%); }
+.flx-cal b[data-role="out"][data-also="mid"] { background: linear-gradient(135deg, #5dcaa5 50%, #85b7eb 50%); }
+.flx-cal b[data-role="mid"][data-also="back"] { background: linear-gradient(135deg, #85b7eb 50%, #ef9f27 50%); }
+.flx-cal-foot { display: flex; flex-wrap: wrap; gap: 7px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--flx-line, #e6ebe8); font-size: 12px; }
+html[data-theme="dark"] .flx-cal-foot { border-color: #3d3d55; }
+.flx-cal[data-months="1"] { width: 264px; }
+.flx-cal-foot span { white-space: nowrap; }
+.flx-cal-foot i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.flx-cal-length { margin-left: auto; font-weight: 600; }

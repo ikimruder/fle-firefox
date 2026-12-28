@@ -518,6 +518,64 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+// ---------- one press on "Update now" (Chrome) ----------
+// The CRM's bar or the FLE menu asks for it. The update page opens in a tab behind the others, puts the new
+// files in FLE's folder by itself (it may, once the person chose "Allow on every visit" there) and asks for the
+// restart above. The new FLE then closes that tab and refreshes the CRM tab the press came from. When the
+// page does need a press, or something goes wrong, its tab comes to the front instead.
+const UPDATE_RUN = 'flxUpdateRun'; // { tab, from, at, was }
+const showUpdateTab = async (id) => {
+  const tab = await chrome.tabs.update(id, { active: true }).catch(() => null);
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => null);
+};
+async function updateNow(fromTab) {
+  const run = (await chrome.storage.local.get(UPDATE_RUN))[UPDATE_RUN];
+  if (run && Date.now() - run.at < 60000 && (await chrome.tabs.get(run.tab).catch(() => null))) return; // already on it
+  const options = { url: `${UPDATE_PAGE}#now`, active: false };
+  if (fromTab && fromTab.id != null) Object.assign(options, { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id });
+  const tab = await chrome.tabs.create(options);
+  await chrome.storage.local.set({ [UPDATE_RUN]: { tab: tab.id, from: fromTab && fromTab.id != null ? fromTab.id : null, at: Date.now(), was: chrome.runtime.getManifest().version } });
+  setTimeout(() => showUpdateTab(tab.id), 25000); // still there: let the person see it
+}
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || !sender || sender.id !== chrome.runtime.id) return false;
+  const from = String(sender.url || (sender.tab && sender.tab.url) || '');
+  if (message.type === 'flx-update-now') {
+    const fromMenu = from.startsWith(chrome.runtime.getURL('popup.html'));
+    if (!fromMenu && !(sender.tab && CRM_PAGE.test(from))) return false;
+    (async () => {
+      const tab = fromMenu ? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []))[0] : sender.tab;
+      await updateNow(tab);
+      return { ok: true };
+    })().then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (!from.startsWith(UPDATE_PAGE) || !sender.tab) return false;
+  if (message.type === 'flx-update-press') showUpdateTab(sender.tab.id);
+  // Up to date (also when 1.6.1's "Get it" opened the page): a moment to read it, then back to the CRM.
+  if (message.type === 'flx-update-done') setTimeout(() => chrome.tabs.remove(sender.tab.id).catch(() => null), 1600);
+  return false;
+});
+
+// Runs in the CRM tab the press came from: the new FLE starts there at once. Not while something is being
+// written or a window is open: then the Refresh bar below is there instead. Must be self-contained.
+function refreshIfIdle() {
+  const typing = [...document.querySelectorAll('textarea, [contenteditable="true"]')].some((el) => el.getClientRects().length && String(el.value === undefined ? el.textContent : el.value).trim());
+  const field = document.activeElement && document.activeElement.matches && document.activeElement.matches('input') && document.activeElement.value;
+  if (!typing && !field && !document.querySelector('.modal.show, dialog[open]')) location.reload();
+}
+(async () => {
+  const run = (await chrome.storage.local.get(UPDATE_RUN).catch(() => ({})))[UPDATE_RUN];
+  if (!run || run.was === chrome.runtime.getManifest().version) return;
+  await chrome.storage.local.remove(UPDATE_RUN);
+  if (Date.now() - run.at > 300000) return;
+  await chrome.tabs.remove(run.tab).catch(() => null);
+  if (run.from === null) return;
+  if (self.FlyGuard) await self.FlyGuard.apply().catch(() => null); // its page scripts are ready first
+  const tab = await chrome.tabs.get(run.from).catch(() => null);
+  if (tab && CRM_PAGE.test(tab.url || '')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: refreshIfIdle }).catch(() => null);
+})();
+
 // ---------- after an install or update ----------
 // Tabs that were already open still run the old copy of FLE, which
 // can't talk to the new one (buttons stop working until you refresh). Each such
@@ -543,6 +601,9 @@ function armRefreshAfterUpdate(installedAt) {
   window.__flxRefreshArmed = true;
   const bar = () => {
     if (document.getElementById('flx-refresh-bar')) return;
+    const style = document.createElement('style'); // the old copy's "FLE … is out" goes, for good
+    style.textContent = '#flx-gate { display: none !important; }';
+    document.documentElement.append(style);
     const box = document.createElement('div');
     box.id = 'flx-refresh-bar';
     box.style.cssText =
@@ -581,8 +642,8 @@ async function armOpenTabs(installedAt = WORKER_STARTED_AT) {
 
 chrome.runtime.onInstalled.addListener((details) => {
   if (details && (details.reason === 'update' || details.reason === 'install')) armOpenTabs();
-  // Auto-refresh and Red passengers aren't switches any more (always on): forget them, in case someone had one off.
-  chrome.storage.sync.remove(['featAutoRefresh', 'featRedPassengers']).catch(() => null);
+  // Auto-refresh, Red passengers and Basis Req aren't switches any more (always on): forget them, in case someone had one off.
+  chrome.storage.sync.remove(['featAutoRefresh', 'featRedPassengers', 'featBasisReq']).catch(() => null);
   // Tab sleeping was removed: stop the old alarm and forget its state.
   if (chrome.alarms) chrome.alarms.clear(OLD_SLEEP_ALARM).catch(() => null);
   chrome.storage.session.remove('flxSleepState').catch(() => null);

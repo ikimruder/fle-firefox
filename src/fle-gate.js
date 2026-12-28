@@ -114,7 +114,34 @@
     }
     draw();
   }
+  // Chrome (1.6.2+): one press updates FLE by itself (background.js, updateNow). Nothing else to do.
+  const UPDATES_ITSELF = /^https:\/\/ikimruder\.github\.io\/fle-firefox\/chrome\//;
+  function updateNow(url) {
+    if (getting === 'update') return;
+    getting = 'update';
+    draw();
+    const back = () => {
+      if (getting !== 'update' || !chrome.runtime || !chrome.runtime.id) return; // already the new FLE
+      getting = '';
+      draw();
+    };
+    try {
+      chrome.runtime.sendMessage({ type: 'flx-update-now' }, (reply) => {
+        if (!chrome.runtime.lastError && reply && reply.ok) return;
+        back();
+        window.open(url, '_blank', 'noopener');
+      });
+    } catch (_error) {
+      back();
+    }
+    setTimeout(back, 30000);
+  }
   const getItButton = (url, latest, className) => {
+    if (UPDATES_ITSELF.test(url)) {
+      const now = button(getting === 'update' ? 'Updating…' : 'Update now', () => updateNow(url), className);
+      now.disabled = getting === 'update';
+      return now;
+    }
     const b = button(getting === 'busy' ? 'Downloading…' : getting === 'done' ? 'Download again' : 'Get it', () => getIt(url, latest), className);
     b.disabled = getting === 'busy';
     return b;

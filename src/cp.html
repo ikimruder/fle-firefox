@@ -55,6 +55,13 @@
   /* People */
   #people { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
   #people th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  #people th.sorts { padding: 0; }
+  #people .sort { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; margin-left: -8px; padding: 6px 8px 6px 16px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  #people .sort svg { position: absolute; left: 3px; top: 50%; width: 11px; height: 13px; margin-top: -6.5px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+  #people .sort:hover { color: var(--text); }
+  #people .sort:hover svg, #people .sort.on svg { opacity: 1; }
+  #people .sort.on { color: var(--accent); }
+  #people .sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   #people td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   #people .who { font-weight: 600; }
   #people .mail { color: var(--muted); font-size: 12px; }
@@ -90,6 +97,7 @@
 </head>
 <body>
 <main></main>
+<script src="fle-motion.js"></script>
 <script src="cp.js"></script>
 </body>
 </html>

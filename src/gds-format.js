@@ -156,6 +156,8 @@
     [/atr\s*-?\s*72/, 'AT7'],
     [/atr\s*-?\s*42/, 'AT4'],
     [/saab\s*340/, 'SF3'],
+    [/\btrain\b|\brail\b|\btgv\b|eurostar/, 'TRN'],
+    [/\bbus\b/, 'BUS'],
   ];
 
   function equipmentCode(name) {
@@ -996,6 +998,7 @@
     turnaroundIndex,
     dateWarning,
     arrivalIso,
+    utcMinutes,
     localOffset,
     fromMatrix,
     fromKayak,

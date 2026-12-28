@@ -150,13 +150,64 @@
     renderPeople();
     $('peopleStatus').textContent = `${on ? 'Added to' : 'Taken off'} Block accounts. Copy and commit (below) to apply.`;
   }
+  // Sorted by pressing a heading: Person A–Z, FLE newest version first, Last seen most recent first
+  // (as it opens). Pressing the same heading again turns it round.
+  const COLUMNS = [
+    { key: 'person', name: 'Person', first: 'A to Z', second: 'Z to A' },
+    { key: 'fle', name: 'FLE', first: 'newest version first', second: 'oldest version first' },
+    { key: 'seen', name: 'Last seen', first: 'most recent first', second: 'longest ago first' },
+  ];
+  let sortBy = { key: 'seen', back: false };
+  const nameOf = (p) => String(p.name || p.email || '').trim();
+  const byPerson = (a, b) => nameOf(a).localeCompare(nameOf(b), 'en', { sensitivity: 'base' }) || String(a.email).localeCompare(String(b.email));
+  const bySeen = (a, b) => (Date.parse(b.lastSeen) || 0) - (Date.parse(a.lastSeen) || 0);
+  const byVersion = (a, b) => (olderThan(a.version, b.version) ? 1 : olderThan(b.version, a.version) ? -1 : 0);
+  const SORTS = {
+    person: byPerson,
+    fle: byVersion,
+    seen: bySeen,
+  };
+  function sorted(list) {
+    const main = SORTS[sortBy.key];
+    const way = sortBy.back ? -1 : 1;
+    return list.slice().sort((a, b) => way * main(a, b) || bySeen(a, b) || byPerson(a, b));
+  }
+  function heading(col) {
+    const on = sortBy.key === col.key;
+    const th = el('th', null, 'sorts');
+    th.scope = 'col';
+    th.setAttribute('aria-sort', !on ? 'none' : (col.key === 'person') !== sortBy.back ? 'ascending' : 'descending');
+    const button = el('button', null, on ? 'sort on' : 'sort');
+    button.type = 'button';
+    button.dataset.sort = col.key;
+    button.title = `Sort: ${on && !sortBy.back ? col.second : col.first}`;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 12 14');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', !on ? 'M3 5l3-3 3 3M3 9l3 3 3-3' : sortBy.back ? 'M6 12V2M2.5 5.5L6 2l3.5 3.5' : 'M6 2v10M2.5 8.5L6 12l3.5-3.5');
+    svg.append(path);
+    button.append(svg, el('span', col.name));
+    button.addEventListener('click', () => {
+      sortBy = { key: col.key, back: on ? !sortBy.back : false };
+      const rows = () => new Map([...$('people').querySelectorAll('tbody tr')].map((tr) => [tr.dataset.email, tr]));
+      const M = globalThis.FlyMotion; // fle-motion.js: the rows slide to their new places
+      if (M) M.flip(rows, renderPeople);
+      else renderPeople();
+      const again = $('people').querySelector(`[data-sort="${col.key}"]`);
+      if (again) again.focus({ preventScroll: true });
+    });
+    th.append(button);
+    return th;
+  }
   function renderPeople() {
     const table = $('people');
     const note = $('peopleNote');
     if (!peopleList) return;
     const blocked = new Set(lines($('blocked').value));
     const newest = { chrome: $('cLatest').value.trim(), firefox: $('fLatest').value.trim() };
-    const people = peopleList.slice().sort((a, b) => Date.parse(b.lastSeen || 0) - Date.parse(a.lastSeen || 0));
+    const people = sorted(peopleList);
     const count = (b) => people.filter((p) => p.browser === b).length;
     const since = (p) => Date.now() - Date.parse(p.lastSeen || 0);
     const activeNow = people.filter((p) => since(p) <= 65 * 60000).length;
@@ -168,13 +219,15 @@
     table.textContent = '';
     if (!people.length) return;
     const head = el('tr');
-    for (const h of ['Person', 'FLE', 'Last seen', '']) head.append(el('th', h));
+    for (const col of COLUMNS) head.append(heading(col));
+    head.append(el('th', ''));
     table.append(el('thead'));
     table.firstChild.append(head);
     const body = el('tbody');
     for (const p of people) {
       const email = String(p.email || '').toLowerCase();
       const row = el('tr');
+      row.dataset.email = email;
       const who = el('td');
       who.append(el('div', p.name || email.split('@')[0], 'who'), el('div', email, 'mail'));
       const fle = el('td');

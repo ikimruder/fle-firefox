@@ -17,6 +17,8 @@
   //  - Links written in Comments are underlined and open in a new tab. The
   //    CRM's text isn't touched: the underline is drawn with the browser's
   //    highlight API and clicks are matched to where the link text is.
+  //  - 2+ passengers in Request details are red ("12 Adults, 5 Children"), like on the leads list
+  //    and Google Flights, so a group isn't quoted as one person. Drawn with the highlight API too.
   // Leads list (/leads):
   //  - Clicking a client's name (or the lead ID) opens the lead in a new tab
   //    in the background (you stay on the list), like Ctrl/Cmd+click.
@@ -29,6 +31,9 @@
   const PQ_ID_ATTR = 'data-flx-pq-id';
   const REACHED_ATTR = 'data-flx-reached';
   const HIGHLIGHT_NAME = 'flx-comment-links';
+  const MANY_HIGHLIGHT = 'flx-pax-many';
+  const REQUEST_SELECTOR = '.request-details-card, .request-details';
+  const PEOPLE = /(\d+)\s*(?:Adults?|Child(?:ren)?|Kids?|(?:Lap\s+)?Infants?(?:\s+(?:in|on|with)\s+(?:a\s+)?(?:seat|lap))?)(?![A-Za-z])/gi;
   const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
   const SCAN_DELAY_MS = 250;
   const FALLBACK_GREEN = '#2e6b55';
@@ -68,6 +73,18 @@
       const url = trimUrl(match[0]);
       if (url.length < 8) continue;
       found.push({ start: match.index, end: match.index + url.length, href: hrefOf(url) });
+    }
+    return found;
+  }
+
+  // The passengers in "12 Adults, 5 Children · Business class": { count: 17, start, end } or null.
+  function findPassengers(text) {
+    let found = null;
+    PEOPLE.lastIndex = 0;
+    for (let match = PEOPLE.exec(text); match; match = PEOPLE.exec(text)) {
+      if (!found) found = { count: 0, start: match.index, end: 0 };
+      found.count += Number(match[1]);
+      found.end = match.index + match[0].length;
     }
     return found;
   }
@@ -327,6 +344,41 @@
       }
     }
 
+    // ---- 2+ passengers in red ----
+
+    function markManyPassengers(onLead) {
+      const highlights = root.CSS && root.CSS.highlights;
+      if (!highlights || typeof root.Highlight !== 'function') return;
+      const ranges = [];
+      if (onLead) {
+        for (const request of documentObject.querySelectorAll(REQUEST_SELECTOR)) {
+          const line = request.querySelector('.request-meta') || request;
+          if (!isShown(root, line)) continue;
+          // The line's text can be in more than one piece: count over all of it.
+          const pieces = [];
+          let text = '';
+          const walker = textWalker(documentObject, line);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.parentElement && node.parentElement.closest('button, a, script, style')) continue;
+            pieces.push({ node, start: text.length });
+            text += node.nodeValue;
+          }
+          const people = findPassengers(text);
+          if (!people || people.count < 2) continue;
+          const at = (offset) => {
+            const piece = pieces.filter((item) => item.start <= offset).pop();
+            return [piece.node, Math.min(offset - piece.start, piece.node.nodeValue.length)];
+          };
+          const range = documentObject.createRange();
+          range.setStart(...at(people.start));
+          range.setEnd(...at(people.end - 1).map((value, index) => (index ? value + 1 : value)));
+          ranges.push(range);
+        }
+      }
+      if (ranges.length) highlights.set(MANY_HIGHLIGHT, new root.Highlight(...ranges));
+      else highlights.delete(MANY_HIGHLIGHT);
+    }
+
     function linkAt(x, y) {
       for (const link of links) {
         if (!link.host.isConnected) continue;
@@ -391,6 +443,7 @@
       markPqIds(onLead);
       recordPqDate(onLead);
       scanLinks(onLead);
+      markManyPassengers(onLead);
       markReached(LIST_PATH.test(path));
     }
 
@@ -521,5 +574,5 @@
     return { scan };
   }
 
-  return Object.freeze({ trimUrl, findUrls, findLeadIdValue, findCommentsArea, findReachedCells, isGreenish, start });
+  return Object.freeze({ trimUrl, findUrls, findPassengers, findLeadIdValue, findCommentsArea, findReachedCells, isGreenish, start });
 });
